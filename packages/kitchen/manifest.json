@@ -1,0 +1,95 @@
+{
+    "manifest_schema": "kampilo.app/1",
+    "id": "kampilo.kitchen",
+    "name": "Proviand",
+    "version": "0.1.0",
+    "requires": {
+        "core": ">=2.0.0-alpha.52 <3.0.0",
+        "contracts": ">=1.9.0 <2.0.0"
+    },
+    "dependencies": {
+        "kampilo.projects": ">=0.1.0 <1.0.0"
+    },
+    "namespace": "Kampilo\\Kitchen\\",
+    "source": "src",
+    "provider": "Kampilo\\Kitchen\\KitchenServiceProvider",
+    "pages": "resources/js/pages",
+    "code_installation_scope": "instance",
+    "activation_scope": "organisation",
+    "data_classification": "tenant",
+    "permissions": [
+        "kitchen.workspace.open",
+        "kitchen.roles.manage",
+        "kitchen.roles.delegate",
+        "kitchen.archive.read",
+        "kitchen.servings.read",
+        "kitchen.counts.manage",
+        "kitchen.needs.read",
+        "kitchen.needs.manage",
+        "kitchen.reports.names",
+        "kitchen.contacts.read",
+        "kitchen.contacts.manage",
+        "kitchen.substances.manage",
+        "kitchen.retention.manage",
+        "kitchen.people.read",
+        "kitchen.roster.manage",
+        "kitchen.attendance.manage",
+        "kitchen.menu.read",
+        "kitchen.menu.plan",
+        "kitchen.recipes.manage"
+    ],
+    "operations": [
+        "kitchen.diners.show",
+        "kitchen.diners.count",
+        "kitchen.diners.save",
+        "kitchen.diners.presence",
+        "kitchen.diners.remove",
+        "kitchen.reports.servings",
+        "kitchen.reports.dietary-needs",
+        "kitchen.contacts.show",
+        "kitchen.contacts.save",
+        "kitchen.substances.index",
+        "kitchen.substances.create",
+        "kitchen.substances.update",
+        "kitchen.retention.index",
+        "kitchen.retention.renew",
+        "kitchen.day.index",
+        "kitchen.day.roster",
+        "kitchen.day.details",
+        "kitchen.day.counts",
+        "kitchen.day.person",
+        "kitchen.day.person.save",
+        "kitchen.day.attendance",
+        "kitchen.day.convert",
+        "kitchen.menu.index",
+        "kitchen.menu.print",
+        "kitchen.menu.dishes.save",
+        "kitchen.menu.dishes.archive",
+        "kitchen.recipes.index",
+        "kitchen.recipes.show",
+        "kitchen.recipes.photo",
+        "kitchen.recipes.save"
+    ],
+    "distribution": "prebuilt_signed_composition",
+    "schema_release": "Kitchen2",
+    "openapi": "openapi.json",
+    "navigation": {
+        "title": "Proviand",
+        "path": "/organisations/{organisation}/kitchen",
+        "permission": "kitchen.workspace.open",
+        "icon": "apps"
+    },
+    "contact_extensions": [
+        {
+            "id": "kampilo.kitchen.contacts.diet",
+            "label": "Voedingsnoden",
+            "icon": "apps",
+            "kinds": [
+                "person"
+            ],
+            "permission": "kitchen.contacts.read",
+            "component": "contact-panels/kitchen/diet",
+            "order": 100
+        }
+    ]
+}

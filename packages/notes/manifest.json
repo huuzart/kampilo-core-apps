@@ -1,0 +1,74 @@
+{
+    "manifest_schema": "kampilo.app/1",
+    "id": "kampilo.notes",
+    "name": "Kampilo Notities",
+    "version": "0.1.2",
+    "requires": {
+        "core": ">=2.0.0-alpha.39 <3.0.0",
+        "contracts": ">=1.8.0 <2.0.0"
+    },
+    "namespace": "Kampilo\\Notes\\",
+    "source": "src",
+    "provider": "Kampilo\\Notes\\NotesServiceProvider",
+    "pages": "resources/js/pages",
+    "code_installation_scope": "instance",
+    "activation_scope": "organisation",
+    "data_classification": "tenant",
+    "permissions": [
+        "notes.records.read",
+        "notes.records.create",
+        "notes.records.update",
+        "notes.records.archive",
+        "notes.records.note.read",
+        "notes.records.note.write"
+    ],
+    "notification_types": [
+        {
+            "id": "notes.record.created",
+            "category": "notes",
+            "channels": ["in_app", "email"],
+            "payload": "resource_reference_only"
+        }
+    ],
+    "operations": [
+        "notes.records.list",
+        "notes.records.show",
+        "notes.records.create",
+        "notes.records.update",
+        "notes.records.archive"
+    ],
+    "distribution": "prebuilt_signed_composition",
+    "schema_release": "N2",
+    "openapi": "openapi.json",
+    "navigation": {
+        "title": "Memo",
+        "path": "/organisations/{organisation}/notes",
+        "permission": "notes.records.read",
+        "icon": "notes"
+    },
+    "role_presets": [
+        {
+            "id": "628d0e46-5b21-5277-85dd-462f7fe46e0b",
+            "key": "user",
+            "label": "Gebruiker",
+            "description": "Bekijk notitietitels en status binnen deze organisatie.",
+            "version": 1,
+            "permissions": ["notes.records.read"]
+        },
+        {
+            "id": "e0b435d1-6d52-5d42-835f-3c8dcc39b1f4",
+            "key": "admin",
+            "label": "Beheerder",
+            "description": "Beheer notities en hun interne tekst binnen deze organisatie.",
+            "version": 1,
+            "permissions": [
+                "notes.records.archive",
+                "notes.records.create",
+                "notes.records.note.read",
+                "notes.records.note.write",
+                "notes.records.read",
+                "notes.records.update"
+            ]
+        }
+    ]
+}

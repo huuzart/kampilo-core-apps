@@ -1,0 +1,186 @@
+<?php
+
+namespace Tests\Projects\Feature;
+
+use App\Models\CoreAccessToken;
+use App\Models\Membership;
+use App\Models\Organisation;
+use App\Models\OrganisationRole;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
+use Kampilo\Contracts\ExecutionContext;
+use Kampilo\Contracts\ProjectDirectory;
+use Kampilo\Projects\ProjectRecords;
+use Tests\TestCase;
+
+final class ProjectWorkflowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Organisation $organisation;
+
+    private User $manager;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        config(['app.debug' => false]);
+        $this->organisation = $this->tenant('Synthetische vereniging');
+        $this->manager = User::factory()->create();
+        $this->grant($this->manager, $this->organisation, [ProjectRecords::READ, ProjectRecords::MANAGE, ProjectRecords::MANAGE_TYPES]);
+    }
+
+    public function test_new_projects_copy_current_defaults_and_can_override_them(): void
+    {
+        $base = $this->web();
+        $this->actingAs($this->manager)->get($base.'/configuration/types')->assertInertia(fn (Assert $page) => $page->component('projects/types-list')->has('types', 0));
+        $this->post($base.'/configuration/types', ['name' => 'Kamp', 'app_ids' => ['kampilo.kitchen']])->assertRedirect($base.'/configuration/types');
+        $type = (string) DB::table('project_types')->where('organisation_id', $this->organisation->id)->value('public_id');
+        $this->get($base.'/create')->assertInertia(fn (Assert $page) => $page->component('projects/form')->has('types', 1)->where('types.0.public_id', $type)->has('submissionId'));
+        $input = $this->payload($type, 'Zomerkamp');
+        $this->post($base, $input)->assertRedirect();
+        $this->post($base, $input)->assertRedirect();
+        $this->assertDatabaseCount('projects', 1);
+        $first = (string) DB::table('projects')->where('name', 'Zomerkamp')->value('public_id');
+        $this->patch($base.'/configuration/types/'.$type, ['name' => 'Kamp', 'app_ids' => ['kampilo.project-finance'], 'version' => 1])->assertRedirect($base.'/configuration/types');
+        $this->post($base, $this->payload($type, 'Winterkamp'))->assertRedirect();
+        $second = (string) DB::table('projects')->where('name', 'Winterkamp')->value('public_id');
+        $this->get($base.'/'.$first.'/apps')->assertInertia(fn (Assert $page) => $page->component('projects/show')->where('tab', 'apps')->where('project.app_ids', ['kampilo.kitchen']));
+        $this->get($base.'/'.$second.'/apps')->assertInertia(fn (Assert $page) => $page->where('project.app_ids', ['kampilo.project-finance']));
+        $this->patch($base.'/'.$first.'/apps', ['version' => 1, 'app_ids' => []])->assertRedirect($base.'/'.$first.'/apps');
+        $this->assertDatabaseHas('project_apps', ['project_id' => $first, 'app_id' => 'kampilo.kitchen', 'enabled' => false]);
+        $this->get($base.'/'.$first.'/edit')->assertInertia(fn (Assert $page) => $page->component('projects/form')->where('project.version', 2));
+        $changes = $this->payload($type, 'Zomerkamp op nieuwe locatie');
+        unset($changes['submission_id']);
+        $this->patch($base.'/'.$first, $changes + ['location' => 'Heuvelland', 'version' => 2])->assertRedirect($base.'/'.$first);
+        $this->get($base.'/'.$first.'/apps')->assertInertia(fn (Assert $page) => $page->where('project.location', 'Heuvelland')->where('project.app_ids', []));
+        $this->get($base)->assertInertia(fn (Assert $page) => $page->has('items', 2)->where('items.0.status', 'active')->where('items.1.status', 'active'));
+        $this->assertDatabaseCount('organisation_apps', 1);
+    }
+
+    public function test_archive_preserves_app_links_and_forbids_edits_until_reactivated(): void
+    {
+        $base = $this->web();
+        $context = $this->context($this->manager, $this->organisation);
+        $type = app(ProjectRecords::class)->saveType($context, ['name' => 'Inleefweek', 'app_ids' => ['kampilo.project-finance']]);
+        $id = app(ProjectRecords::class)->create($context, $this->payload($type, 'Inleefweek'));
+        $this->actingAs($this->manager)->post($base.'/'.$id.'/archive', ['version' => 1])->assertRedirect($base.'/'.$id);
+        $this->get($base.'?view=archive')->assertInertia(fn (Assert $page) => $page->where('items.0.public_id', $id)->where('items.0.archived', true));
+        $this->from($base.'/'.$id.'/apps')->patch($base.'/'.$id.'/apps', ['version' => 2, 'app_ids' => []])->assertSessionHasErrors('version');
+        $this->post($base.'/'.$id.'/reactivate', ['version' => 2])->assertRedirect($base.'/'.$id);
+        $this->get($base.'/'.$id.'/apps')->assertInertia(fn (Assert $page) => $page->where('project.archived', false)->where('project.app_ids', ['kampilo.project-finance']));
+        $reference = app(ProjectDirectory::class)->find($context, $id);
+        $this->assertSame($this->organisation->id, $reference->organisationId);
+        $this->assertSame($id, $reference->id);
+        $this->assertFalse($reference->archived);
+    }
+
+    public function test_api_uses_same_storage_and_rejects_stale_invalid_and_foreign_updates(): void
+    {
+        $records = app(ProjectRecords::class);
+        $context = $this->context($this->manager, $this->organisation);
+        $other = $this->tenant('Andere vereniging');
+        $this->grant($this->manager, $other, [ProjectRecords::READ, ProjectRecords::MANAGE, ProjectRecords::MANAGE_TYPES]);
+        $foreign = $records->saveType($this->context($this->manager, $other), ['name' => 'Andere soort', 'app_ids' => []]);
+        $type = $records->saveType($context, ['name' => 'Kamp', 'app_ids' => []]);
+        $base = '/api/v1'.$this->web();
+        $this->withToken($this->token());
+        $typeBase = $base.'/configuration/types';
+        $typeResponse = $this->postJson($typeBase, ['name' => 'Proefsoort', 'app_ids' => ['kampilo.kitchen']])->assertCreated();
+        $typeId = (string) $typeResponse->json('data.public_id');
+        $this->getJson($typeBase)->assertOk()->assertJsonCount(2, 'types');
+        $this->getJson($typeBase.'/'.$typeId)->assertOk()->assertJsonPath('data.name', 'Proefsoort');
+        $this->withHeader('If-Match', '"1"')->patchJson($typeBase.'/'.$typeId, ['name' => 'Herziene proefsoort', 'app_ids' => []])->assertOk()
+            ->assertJsonPath('data.version', 2);
+        $this->getJson($base)->assertOk()->assertJsonCount(0, 'items');
+        $this->postJson($base, $this->payload($foreign, 'Verboden'))->assertNotFound();
+        $this->postJson($base, array_replace($this->payload($type, 'Datum'), ['ends_on' => '2027-07-14']))->assertUnprocessable();
+        $response = $this->postJson($base, $this->payload($type, 'Eendaags'))->assertCreated()->assertHeader('ETag', '"1"');
+        $id = (string) $response->json('data.public_id');
+        $this->getJson($base.'/'.$id)->assertOk()->assertJsonPath('data.name', 'Eendaags');
+        $this->withoutHeader('If-Match');
+        $this->patchJson($base.'/'.$id.'/apps', ['app_ids' => []])->assertStatus(428);
+        $this->withHeader('If-Match', '"1"')->patchJson($base.'/'.$id.'/apps', ['app_ids' => ['kampilo.hello']])->assertUnprocessable();
+        $this->patchJson($base.'/'.$id.'/apps', ['app_ids' => ['kampilo.kitchen', 'kampilo.kitchen']])->assertUnprocessable();
+        $this->patchJson($base.'/'.$id.'/apps', ['app_ids' => ['kampilo.accounting']])->assertOk()->assertHeader('ETag', '"2"');
+        $this->patchJson($base.'/'.$id.'/apps', ['app_ids' => []])->assertConflict();
+        $changes = $this->payload($type, 'Eendaags');
+        unset($changes['submission_id']);
+        $this->withHeader('If-Match', '"2"')->patchJson($base.'/'.$id, $changes + ['location' => 'Heuvelland'])->assertOk()->assertJsonPath('data.version', 3);
+        $this->withHeader('If-Match', '"3"')->postJson($base.'/'.$id.'/archive', [])->assertOk()->assertJsonPath('data.archived', true);
+        $this->withHeader('If-Match', '"4"')->postJson($base.'/'.$id.'/reactivate', [])->assertOk()->assertJsonPath('data.archived', false);
+        $this->actingAs($this->manager)->get($this->web().'/'.$id.'/apps')->assertInertia(fn (Assert $page) => $page->where('project.app_ids', ['kampilo.accounting'])->where('project.starts_on', '2027-07-15')->where('project.ends_on', '2027-07-15'));
+        $this->get($this->web($other).'/'.$id.'/apps')->assertNotFound();
+    }
+
+    public function test_read_only_and_revoked_memberships_cannot_change_apps(): void
+    {
+        $records = app(ProjectRecords::class);
+        $context = $this->context($this->manager, $this->organisation);
+        $type = $records->saveType($context, ['name' => 'Kamp', 'app_ids' => []]);
+        $id = $records->create($context, $this->payload($type, 'Kamp'));
+        $reader = User::factory()->create();
+        $membership = $this->grant($reader, $this->organisation, [ProjectRecords::READ]);
+        $this->actingAs($reader)->get($this->web().'/'.$id.'/apps')->assertInertia(fn (Assert $page) => $page->where('permissions.manage', false));
+        $this->patch($this->web().'/'.$id.'/apps', ['app_ids' => ['kampilo.kitchen'], 'version' => 1])->assertForbidden();
+        $membership->update(['status' => 'revoked']);
+        $this->get($this->web().'/'.$id.'/apps')->assertNotFound();
+        $this->assertDatabaseHas('projects', ['public_id' => $id, 'version' => 1]);
+    }
+
+    private function tenant(string $name): Organisation
+    {
+        $tenant = Organisation::query()->create(['name' => $name]);
+        DB::table('organisation_apps')->insert(['organisation_id' => $tenant->id, 'app_id' => ProjectRecords::APP, 'enabled' => true, 'version' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('organisation_entitlements')->insert(['organisation_id' => $tenant->id, 'app_id' => ProjectRecords::APP, 'status' => 'active', 'source' => 'test_fixture', 'valid_until' => now()->addDay(), 'created_at' => now(), 'updated_at' => now()]);
+
+        return $tenant;
+    }
+
+    /** @param list<string> $permissions */
+    private function grant(User $user, Organisation $tenant, array $permissions): Membership
+    {
+        $member = Membership::query()->create(['organisation_id' => $tenant->id, 'user_id' => $user->id, 'status' => 'active']);
+        $role = OrganisationRole::query()->create(['organisation_id' => $tenant->id, 'name' => 'Proef '.Str::uuid()]);
+        DB::table('membership_roles')->insert(['organisation_id' => $tenant->id, 'membership_id' => $member->id, 'role_id' => $role->id]);
+        foreach ($permissions as $permission) {
+            DB::table('role_permissions')->insert(['organisation_id' => $tenant->id, 'role_id' => $role->id, 'permission' => $permission]);
+        }
+
+        return $member;
+    }
+
+    private function context(User $user, Organisation $tenant): ExecutionContext
+    {
+        return new ExecutionContext($user->id, $tenant->id, (string) Str::uuid());
+    }
+
+    /** @return array<string,string> */
+    private function payload(string $type, string $name): array
+    {
+        return ['name' => $name, 'type_id' => $type, 'status' => 'active', 'starts_on' => '2027-07-15', 'ends_on' => '2027-07-15', 'submission_id' => (string) Str::uuid()];
+    }
+
+    private function web(?Organisation $tenant = null): string
+    {
+        return '/organisations/'.($tenant ?? $this->organisation)->id.'/projects';
+    }
+
+    private function token(): string
+    {
+        $this->manager->refresh();
+        $permissions = [ProjectRecords::READ, ProjectRecords::MANAGE, ProjectRecords::MANAGE_TYPES];
+        $client = (string) Str::uuid();
+        $tenant = $this->organisation->id;
+        DB::table('api_clients')->insert(['id' => $client, 'organisation_id' => $tenant, 'user_id' => $this->manager->id, 'name' => 'Projectproef', 'status' => 'active', 'account_auth_version' => $this->manager->api_auth_version, 'permissions' => json_encode($permissions, JSON_THROW_ON_ERROR), 'expires_at' => now()->addHour(), 'created_at' => now(), 'updated_at' => now()]);
+        $plain = Str::random(40);
+        $token = (new CoreAccessToken)->forceFill(['tokenable_type' => $this->manager->getMorphClass(), 'tokenable_id' => $this->manager->id, 'name' => 'Projectproef', 'token' => hash('sha256', $plain), 'abilities' => $permissions, 'expires_at' => now()->addHour(), 'organisation_id' => $tenant, 'api_client_id' => $client]);
+        $token->save();
+
+        return $token->id.'|'.$plain;
+    }
+}

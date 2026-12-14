@@ -1,0 +1,233 @@
+<?php
+
+namespace Kampilo\Projects;
+
+use Illuminate\Support\Facades\Route;
+use Kampilo\Contracts\Authorization;
+use Kampilo\Contracts\ExecutionContext;
+use Kampilo\Contracts\ProjectApp;
+use Kampilo\Contracts\ProjectAppAccess;
+use Kampilo\Contracts\ProjectAppRegistry;
+use Kampilo\Contracts\ProjectRef;
+use Kampilo\Contracts\ProjectRoleDefinitions;
+use Kampilo\Contracts\ProjectWorkspace;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+
+final class Workspace implements ProjectWorkspace
+{
+    public function __construct(
+        private ProjectAppRegistry $registry,
+        private ProjectAppAccess $access,
+        private Authorization $authorization,
+        private ProjectRoles $roles,
+        private ProjectRecords $records,
+        private ProjectRoleDefinitions $definitions,
+    ) {}
+
+    /** @return array{items:list<ProjectRef>,next:?string} */
+    public function projects(ExecutionContext $context, ProjectApp $app, ?string $after = null): array
+    {
+        return $this->roles->navigationProjects($context, $app, array_values(array_unique(array_column($this->routes($app), 'action'))), $after);
+    }
+
+    /** @return array{reason:'role'|'empty'|'page',assignmentUrl:?string} */
+    public function emptyProjects(ExecutionContext $context, ProjectApp $app, ?string $after): array
+    {
+        if ($after !== null) {
+            return ['reason' => 'page', 'assignmentUrl' => null];
+        }
+        if ($this->roles->canConfigure($context, $app, null)) {
+            foreach ($this->roles->manageable($context, $app)['items'] as $project) {
+                if ($this->roles->canConfigure($context, $app, $project)) {
+                    return ['reason' => 'role', 'assignmentUrl' => $this->assignmentUrl($context, $app, $project)];
+                }
+            }
+
+            return ['reason' => 'empty', 'assignmentUrl' => null];
+        }
+
+        return ['reason' => 'role', 'assignmentUrl' => null];
+    }
+
+    public function open(ExecutionContext $context, ProjectApp $app, string $project): ProjectRef
+    {
+        $this->access->enter($context, $app, $app->open);
+        foreach ($this->routes($app) as $destination) {
+            $reference = $this->allowedProject($context, $app, $project, $destination['action']);
+            if ($reference !== null && $this->hasDestinationRights($context, $app, $reference, $destination['requires'] ?? [])) {
+                return $reference;
+            }
+        }
+
+        abort(403, 'project_action_forbidden');
+    }
+
+    /** @return array<string,mixed> */
+    public function menu(ExecutionContext $context, string $appId, ?ProjectRef $project, string $route): array
+    {
+        abort_if($project !== null && $project->organisationId !== $context->organisationId, 404);
+        $app = $this->registry->get($appId);
+        abort_if($app === null, 404);
+        $parameters = ['organisation' => $context->organisationId, 'app' => $app->slug];
+        $index = route('project-workspace.index', $parameters, false);
+        $projectParameters = $project === null ? $parameters : $parameters + ['project' => $project->id];
+        $home = $project === null || $project->archived ? $index : route('project-workspace.show', $projectParameters, false);
+        $configuration = [];
+        $reports = [];
+        $links = [];
+        $destinations = $project === null || $project->archived ? [] : $this->destinations($context, $app, $project->id, $route);
+        if ($project === null || $destinations !== []) {
+            $links[] = $this->link($project === null ? 'Projecten' : 'Overzicht', $home,
+                in_array($route, ['project-workspace.index', 'project-workspace.show'], true));
+        }
+        foreach ($destinations as $link) {
+            if ($link['group'] === 'reports') {
+                $reports[] = $link;
+            } else {
+                $links[] = $link;
+            }
+        }
+        if ($this->roles->canConfigure($context, $app, $project)) {
+            $configuration[] = $this->link('Rol toewijzen', route($project === null ? 'project-roles.web.projects' : 'project-roles.web.configuration', $projectParameters, false),
+                in_array($route, ['project-roles.web.projects', 'project-roles.web.configuration'], true));
+        }
+        $rolesUrl = $this->definitions->managementUrl($context, $app);
+        if ($rolesUrl !== null) {
+            $configuration[] = $this->link('Rollen beheren', $rolesUrl);
+        }
+        foreach ($app->settings as $name => $setting) {
+            if (Route::has($name) && $this->authorization->allows($context, $app->id, $setting['action'])) {
+                $configuration[] = $this->link($setting['label'], route($name, ['organisation' => $context->organisationId], false), $route === $name);
+            }
+        }
+        $switches = [];
+        if ($project !== null) {
+            foreach ($this->projects($context, $app)['items'] as $candidate) {
+                $switches[] = $this->link($candidate->name, route('project-workspace.show', $parameters + ['project' => $candidate->id], false), $candidate->id === $project->id);
+            }
+        }
+
+        return [
+            'name' => $app->name, 'links' => $links, 'configuration' => $configuration, 'reports' => $reports,
+            ...$this->selection($context, $project, $switches, $index),
+        ];
+    }
+
+    /** @return array<string,mixed> */
+    public function recordsMenu(ExecutionContext $context, ?ProjectRef $project, string $route, bool $archive): array
+    {
+        $parameters = ['organisation' => $context->organisationId];
+        $index = route('projects.index', $parameters, false);
+        $switches = [];
+        if ($project !== null) {
+            $target = $route === 'projects.apps' ? 'projects.apps' : 'projects.show';
+            foreach ($this->records->listing($context, 1, false)['items'] as $candidate) {
+                $switches[] = $this->link((string) $candidate['name'], route($target, $parameters + ['project' => $candidate['public_id']], false), $candidate['public_id'] === $project->id);
+            }
+        }
+
+        return [
+            'name' => 'Kompas',
+            'links' => [$this->link('Projectoverzicht', $index, $route === 'projects.index' && ! $archive),
+                $this->link('Archief', route('projects.index', $parameters + ['view' => 'archive'], false), $route === 'projects.index' && $archive)],
+            'configuration' => [$this->link('Projectsoorten', route('projects.types', $parameters, false), in_array($route, ['projects.types', 'projects.create-type', 'projects.edit-type'], true))],
+            'reports' => [],
+            ...$this->selection($context, $project, $switches, $index),
+        ];
+    }
+
+    /**
+     * @param  list<array{label:string,href:string,current:bool}>  $switches
+     * @return array<string,mixed>
+     */
+    private function selection(ExecutionContext $context, ?ProjectRef $project, array $switches, string $index): array
+    {
+        $apps = [];
+        $help = [];
+        if ($project !== null && ! $project->archived) {
+            foreach ($this->registry->all() as $app) {
+                if ($this->destinations($context, $app, $project->id, '') !== []) {
+                    $apps[] = $this->link($app->name, route('project-workspace.show', [
+                        'organisation' => $context->organisationId, 'app' => $app->slug, 'project' => $project->id,
+                    ], false));
+
+                    continue;
+                }
+                $canAssign = $this->roles->canConfigure($context, $app, $project);
+                if ($canAssign || $this->roles->missingRole($context, $app, $project)) {
+                    $help[] = ['app' => $app->name, 'assignmentUrl' => $canAssign ? $this->assignmentUrl($context, $app, $project) : null];
+                }
+            }
+        }
+
+        return ['project' => $project, 'switches' => $switches, 'projectIndex' => $index, 'projectApps' => $apps, 'projectAccessHelp' => $help];
+    }
+
+    private function assignmentUrl(ExecutionContext $context, ProjectApp $app, ProjectRef $project): string
+    {
+        return route('project-roles.web.configuration', [
+            'organisation' => $context->organisationId, 'app' => $app->slug, 'project' => $project->id,
+        ], false);
+    }
+
+    /** @return list<array{label:string,href:string,current:bool,group:'work'|'reports'}> */
+    private function destinations(ExecutionContext $context, ProjectApp $app, string $project, string $currentRoute): array
+    {
+        try {
+            $this->access->enter($context, $app, $app->open);
+        } catch (HttpExceptionInterface $error) {
+            if (! in_array($error->getStatusCode(), [403, 404], true)) {
+                throw $error;
+            }
+
+            return [];
+        }
+        $links = [];
+        foreach ($this->routes($app) as $route => $destination) {
+            $reference = $this->allowedProject($context, $app, $project, $destination['action']);
+            if ($reference !== null && $this->hasDestinationRights($context, $app, $reference, $destination['requires'] ?? [])) {
+                $links[] = $this->link($destination['label'], route($route, ['organisation' => $context->organisationId, 'project' => $project], false), $route === $currentRoute)
+                    + ['group' => $destination['group']];
+            }
+        }
+
+        return $links;
+    }
+
+    private function allowedProject(ExecutionContext $context, ProjectApp $app, string $project, string $action): ?ProjectRef
+    {
+        try {
+            return $this->roles->requireProject($context, $app->id, $project, $action);
+        } catch (HttpExceptionInterface $error) {
+            if (! in_array($error->getStatusCode(), [403, 404], true)) {
+                throw $error;
+            }
+
+            return null;
+        }
+    }
+
+    /** @param list<string> $actions */
+    private function hasDestinationRights(ExecutionContext $context, ProjectApp $app, ProjectRef $project, array $actions): bool
+    {
+        return array_all($actions, fn (string $action): bool => $this->allowedProject($context, $app, $project->id, $action) !== null);
+    }
+
+    /** @return array<string,array{label:string,action:string,group:'work'|'reports',requires?:list<string>}> */
+    private function routes(ProjectApp $app): array
+    {
+        return array_filter($app->destinations, static function (string $name): bool {
+            $route = Route::getRoutes()->getByName($name);
+
+            return $route !== null && in_array('GET', $route->methods(), true)
+                && count($route->parameterNames()) === 2
+                && array_diff(['organisation', 'project'], $route->parameterNames()) === [];
+        }, ARRAY_FILTER_USE_KEY);
+    }
+
+    /** @return array{label:string,href:string,current:bool} */
+    private function link(string $label, string $href, bool $current = false): array
+    {
+        return ['label' => $label, 'href' => $href, 'current' => $current];
+    }
+}

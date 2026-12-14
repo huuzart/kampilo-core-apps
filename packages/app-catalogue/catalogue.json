@@ -1,0 +1,10 @@
+{
+    "schema": "kampilo.app-catalogue/1",
+    "apps": [
+        {
+            "id": "kampilo.notes",
+            "name": "Kampilo Notities",
+            "directory": "notes"
+        }
+    ]
+}

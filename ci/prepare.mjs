@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const app = 'base/apps/core';
@@ -7,10 +7,6 @@ const entries = {};
 for (const name of ['projects', 'kitchen', 'notes']) {
     const source = `packages/${name}/resources/js/pages`;
     const dest = `composition-pages/${name}`;
-    cpSync(source, join(js, dest), { recursive: true, errorOnExist: true, force: false });
-    // The editor tests use the original source layout.
-    mkdirSync(`base/packages/${name}`, { recursive: true });
-    cpSync(source, 'base/' + source, { recursive: true });
     for (const file of readdirSync(source, { recursive: true }).sort()) {
         if (!file.endsWith('.tsx') || !/^export default /m.test(readFileSync(join(source, file), 'utf8'))) continue;
         entries[name + '-' + file.slice(0, -4).replaceAll('/', '-')] = dest + '/' + file;

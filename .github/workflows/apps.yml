@@ -7,15 +7,16 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: apps-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  frontend:
+  apps:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -29,10 +30,52 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: huuzart/kampilo-core
-          ref: c1258c2834e6092b0faf57332fb431a7f64900ae
+          ref: 1d4651cbeae2a6a2406ce86d73559a41a6e70627
           path: base
           persist-credentials: false
-      - name: Prepare app pages with the pinned public UI
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240
+        with:
+          php-version: '8.4'
+          coverage: none
+          tools: composer:2.10.1
+      - name: Use the verified Core CLI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: base
+        run: |
+          runtime="$RUNNER_TEMP/cli"
+          mkdir -m 700 "$runtime" "$runtime/bin" "$runtime/etc" "$runtime/scan"
+          status=0
+          bash ci/fetch-core-cli.sh "$runtime" || status=$?
+          unset GH_TOKEN
+          if [[ "$status" == 75 ]]; then
+            bash ci/build-runtime.sh
+          elif [[ "$status" == 0 ]]; then
+            echo 'extension=pdo_mysql.so' >> "$runtime/etc/php.ini"
+            echo "$runtime/bin" >> "$GITHUB_PATH"
+            echo "PHPRC=$runtime/etc/php.ini" >> "$GITHUB_ENV"
+            echo "PHP_INI_SCAN_DIR=$runtime/scan" >> "$GITHUB_ENV"
+          else
+            exit "$status"
+          fi
+      - name: Verify the PHP version and driver
+        working-directory: base
+        run: |
+          php -r '
+            if (PHP_VERSION !== "8.4.28" || phpversion("mysqlnd") !== "mysqlnd 8.4.28"
+                || !in_array("mysql", PDO::getAvailableDrivers(), true)
+                || !in_array("sqlite", PDO::getAvailableDrivers(), true)) {
+                exit(1);
+            }
+          '
+          php -n -r 'exit(extension_loaded("pdo_mysql") ? 1 : 0);'
+      - name: Stage the app sources next to the pinned Core backend
+        run: |
+          cp -R packages/{projects,kitchen,notes,app-catalogue} base/packages/
+      - name: Test Kompas, Proviand and Memo on disposable MySQL
+        working-directory: base
+        run: bash ci/backend.sh projects:projects notes:notes kitchen:notes,projects,kitchen
+      - name: Prepare the app entry points
         run: node ci/prepare.mjs
       - name: Install locked dependencies
         working-directory: base

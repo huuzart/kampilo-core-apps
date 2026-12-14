@@ -1,0 +1,1920 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Kampilo Kompas",
+    "version": "0.1.0",
+    "description": "Tenantgebonden projecten, soorten en geplande appdeelname. De werkapps krijgen in deze versie geen routes of projectrechten."
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/v1/organisations/{organisation}/projects": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Organisation"
+        }
+      ],
+      "get": {
+        "operationId": "projects.records.list",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "current",
+                "archive"
+              ],
+              "default": "current"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Overzicht",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items",
+                    "has_more",
+                    "page",
+                    "view"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Project"
+                      }
+                    },
+                    "has_more": {
+                      "type": "boolean"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "view": {
+                      "type": "string",
+                      "enum": [
+                        "current",
+                        "archive"
+                      ],
+                      "default": "current"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Geldige authenticatie vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Toegang geweigerd",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organisatie of record niet beschikbaar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ongeldige invoer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "projects.records.create",
+        "description": "Kopieert de actuele appvoorkeuren van de projectsoort. Hergebruik het submission_id bij herhalen van dezelfde invoer.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Opgeslagen of opgevraagde gegevens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ProjectDetail"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Geciteerde recordversie"
+              }
+            }
+          },
+          "401": {
+            "description": "Geldige authenticatie vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Toegang geweigerd",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organisatie of record niet beschikbaar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ongeldige invoer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/projects/{project}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Organisation"
+        },
+        {
+          "$ref": "#/components/parameters/Project"
+        }
+      ],
+      "get": {
+        "operationId": "projects.records.show",
+        "responses": {
+          "200": {
+            "description": "Opgeslagen of opgevraagde gegevens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ProjectDetail"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Geciteerde recordversie"
+              }
+            }
+          },
+          "401": {
+            "description": "Geldige authenticatie vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Toegang geweigerd",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organisatie of record niet beschikbaar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ongeldige invoer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "projects.records.update",
+        "description": "Wijzigt de projectfiche. De bestaande appkeuzes blijven bewaard.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Opgeslagen of opgevraagde gegevens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ProjectDetail"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Geciteerde recordversie"
+              }
+            }
+          },
+          "401": {
+            "description": "Geldige authenticatie vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Toegang geweigerd",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organisatie of record niet beschikbaar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Verouderde versie of ongeldige archiefstatus",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ongeldige invoer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "If-Match vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/projects/{project}/apps": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Organisation"
+        },
+        {
+          "$ref": "#/components/parameters/Project"
+        }
+      ],
+      "patch": {
+        "operationId": "projects.records.apps",
+        "description": "Vervangt de lijst geplande apps. Dit geeft geen operationele app-toegang.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Opgeslagen of opgevraagde gegevens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ProjectDetail"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Geciteerde recordversie"
+              }
+            }
+          },
+          "401": {
+            "description": "Geldige authenticatie vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Toegang geweigerd",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organisatie of record niet beschikbaar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Verouderde versie of ongeldige archiefstatus",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ongeldige invoer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "If-Match vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/projects/{project}/archive": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Organisation"
+        },
+        {
+          "$ref": "#/components/parameters/Project"
+        }
+      ],
+      "post": {
+        "operationId": "projects.records.archive",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opgeslagen of opgevraagde gegevens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ProjectDetail"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Geciteerde recordversie"
+              }
+            }
+          },
+          "401": {
+            "description": "Geldige authenticatie vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Toegang geweigerd",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organisatie of record niet beschikbaar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Verouderde versie of ongeldige archiefstatus",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ongeldige invoer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "If-Match vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/projects/{project}/reactivate": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Organisation"
+        },
+        {
+          "$ref": "#/components/parameters/Project"
+        }
+      ],
+      "post": {
+        "operationId": "projects.records.reactivate",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opgeslagen of opgevraagde gegevens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ProjectDetail"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Geciteerde recordversie"
+              }
+            }
+          },
+          "401": {
+            "description": "Geldige authenticatie vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Toegang geweigerd",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organisatie of record niet beschikbaar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Verouderde versie of ongeldige archiefstatus",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ongeldige invoer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "If-Match vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/projects/configuration/types": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Organisation"
+        }
+      ],
+      "get": {
+        "operationId": "projects.types.list",
+        "responses": {
+          "200": {
+            "description": "Overzicht",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "types"
+                  ],
+                  "properties": {
+                    "types": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Type"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Geldige authenticatie vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Toegang geweigerd",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organisatie of record niet beschikbaar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ongeldige invoer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "projects.types.create",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TypeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Opgeslagen of opgevraagde gegevens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Type"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Geciteerde recordversie"
+              }
+            }
+          },
+          "401": {
+            "description": "Geldige authenticatie vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Toegang geweigerd",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organisatie of record niet beschikbaar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ongeldige invoer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/projects/configuration/types/{type}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Organisation"
+        },
+        {
+          "$ref": "#/components/parameters/ProjectType"
+        }
+      ],
+      "get": {
+        "operationId": "projects.types.show",
+        "responses": {
+          "200": {
+            "description": "Opgeslagen of opgevraagde gegevens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Type"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Geciteerde recordversie"
+              }
+            }
+          },
+          "401": {
+            "description": "Geldige authenticatie vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Toegang geweigerd",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organisatie of record niet beschikbaar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ongeldige invoer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "projects.types.update",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TypeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Opgeslagen of opgevraagde gegevens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Type"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Geciteerde recordversie"
+              }
+            }
+          },
+          "401": {
+            "description": "Geldige authenticatie vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Toegang geweigerd",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organisatie of record niet beschikbaar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Verouderde versie of ongeldige archiefstatus",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ongeldige invoer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "If-Match vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/{app}/configuration/project-roles": {
+      "parameters": [
+        {
+          "name": "organisation",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "app",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "projects.roles.projects",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Gegevens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Projecten waarvoor de aanvrager rollen kan beheren.",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Geldige authenticatie vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actueel recht of recente MFA ontbreekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Niet beschikbaar voor deze organisatie",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ongeldige invoer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/{app}/configuration/project-roles/{project}": {
+      "parameters": [
+        {
+          "name": "organisation",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "app",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          }
+        },
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "projects.roles.list",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "user",
+                "group"
+              ]
+            }
+          },
+          {
+            "name": "subject",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subjectsAfter",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "rolesAfter",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Gegevens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Projectrolopties, pagineerbare kandidaten, toekenningen en eventuele geselecteerde gebruiker of groep.",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Geldige authenticatie vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actueel recht of recente MFA ontbreekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Niet beschikbaar voor deze organisatie",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ongeldige invoer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "projects.roles.set",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "group"
+                    ]
+                  },
+                  "subject": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "role": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 100
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "kind",
+                  "subject",
+                  "role",
+                  "version"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Toekenning opgeslagen"
+          },
+          "401": {
+            "description": "Geldige authenticatie vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actueel recht of recente MFA ontbreekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Niet beschikbaar voor deze organisatie",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Verouderde versie",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ongeldige invoer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/projects/{project}/team": {
+      "parameters": [
+        {
+          "name": "organisation",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "projects.roles.team",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Gegevens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "assignments": {
+                      "description": "Team en toegangsstatus per app",
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "next": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "assignments",
+                    "next"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Geldige authenticatie vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actueel recht of recente MFA ontbreekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Niet beschikbaar voor deze organisatie",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ongeldige invoer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "parameters": {
+      "Organisation": {
+        "name": "organisation",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "Project": {
+        "name": "project",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "ProjectType": {
+        "name": "type",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "IfMatch": {
+        "name": "If-Match",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^\"[1-9][0-9]{0,8}\"$"
+        }
+      }
+    },
+    "schemas": {
+      "ProjectInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type_id",
+          "starts_on",
+          "ends_on",
+          "status"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "type_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "ends_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "concept",
+              "planned",
+              "active",
+              "finished",
+              "cancelled"
+            ]
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 160,
+            "nullable": true
+          },
+          "age_group": {
+            "type": "string",
+            "maxLength": 100,
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 4000,
+            "nullable": true
+          }
+        }
+      },
+      "CreateProject": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type_id",
+          "starts_on",
+          "ends_on",
+          "status",
+          "submission_id"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "type_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "ends_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "concept",
+              "planned",
+              "active",
+              "finished",
+              "cancelled"
+            ]
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 160,
+            "nullable": true
+          },
+          "age_group": {
+            "type": "string",
+            "maxLength": 100,
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 4000,
+            "nullable": true
+          },
+          "submission_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "Project": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type_id",
+          "starts_on",
+          "ends_on",
+          "status",
+          "location",
+          "age_group",
+          "notes",
+          "public_id",
+          "type_name",
+          "version",
+          "archived"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "type_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "ends_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "concept",
+              "planned",
+              "active",
+              "finished",
+              "cancelled"
+            ]
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 160,
+            "nullable": true
+          },
+          "age_group": {
+            "type": "string",
+            "maxLength": 100,
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 4000,
+            "nullable": true
+          },
+          "public_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type_name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ProjectDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type_id",
+          "starts_on",
+          "ends_on",
+          "status",
+          "location",
+          "age_group",
+          "notes",
+          "public_id",
+          "type_name",
+          "version",
+          "archived",
+          "app_ids"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "type_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "ends_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "concept",
+              "planned",
+              "active",
+              "finished",
+              "cancelled"
+            ]
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 160,
+            "nullable": true
+          },
+          "age_group": {
+            "type": "string",
+            "maxLength": 100,
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 4000,
+            "nullable": true
+          },
+          "public_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type_name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "app_ids": {
+            "type": "array",
+            "maxItems": 53,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^kampilo\\.[a-z][a-z0-9-]*$"
+            }
+          }
+        }
+      },
+      "AppsInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "app_ids"
+        ],
+        "properties": {
+          "app_ids": {
+            "type": "array",
+            "maxItems": 53,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^kampilo\\.[a-z][a-z0-9-]*$"
+            }
+          }
+        }
+      },
+      "TypeInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "app_ids"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "app_ids": {
+            "type": "array",
+            "maxItems": 53,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^kampilo\\.[a-z][a-z0-9-]*$"
+            }
+          }
+        }
+      },
+      "Type": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "public_id",
+          "name",
+          "app_ids",
+          "version"
+        ],
+        "properties": {
+          "public_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "app_ids": {
+            "type": "array",
+            "maxItems": 53,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^kampilo\\.[a-z][a-z0-9-]*$"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "ProjectAccessProblem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "request_id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "pattern": "^urn:kampilo:problem:"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      }
+    }
+  }
+}

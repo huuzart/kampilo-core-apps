@@ -1,0 +1,1409 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "Kampilo Notities N1",
+        "version": "1.1.0",
+        "description": "Only implemented Notes operations. Bearer clients are finite tenant-bound scoped credentials; this slice does not implement OAuth grants. UI uses secure cookie/CSRF authentication and these same application operations. Internal rich text is an additive STANDARD schema-v1 envelope; only explicit GET includeRichText=1 and current notes.records.note.read expose it. The existing internal_note plaintext projection stays <=4000 Unicode characters including paragraph newlines and table tabs. No hosted content conversion is performed."
+    },
+    "servers": [
+        {
+            "url": "/"
+        }
+    ],
+    "security": [
+        {
+            "bearer": []
+        }
+    ],
+    "paths": {
+        "/api/v1/organisations/{organisation}/notes": {
+            "parameters": [
+                {
+                    "name": "organisation",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "get": {
+                "operationId": "notes.records.list",
+                "summary": "List/search visible tenant records",
+                "parameters": [
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 120
+                        },
+                        "description": "Literal title substring; protected notes are never searched."
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": ["active", "archived"],
+                            "default": "active"
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 25
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 512
+                        }
+                    },
+                    {
+                        "name": "includeRichText",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "enum": [0, 1],
+                            "default": 0
+                        },
+                        "description": "Explicit opt-in to the internal_note_rich_text envelope. Current note.read remains required; without it neither plain nor rich note content is selected or returned. Default0 retains the existing response."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Bounded cursor page scoped to the verified organisation.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NotesPage"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Invalid, expired or revoked credential",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Current permission, scope or field permission denied",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Absent or invisible context/resource",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Idempotency payload conflict or archived lifecycle",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "412": {
+                        "description": "Stale version",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Input/filter validation failure",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "428": {
+                        "description": "Idempotency-Key or If-Match required",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": " Only the explicit includeRichText=1 opt-in adds the rich field. Unknown query fields and malformed boolean values are rejected."
+            },
+            "post": {
+                "operationId": "notes.records.create",
+                "summary": "Create one record and durable notification intent",
+                "description": "Requires read + create. Idempotency is organisation/actor/operation/key bound; SHA256 payload conflicts are rejected. Replay rechecks current authorization and returns the same resource with its current version/fields, without creating another event. No historical sensitive response cache. Supply either internal_note_rich_text or internal_note, never both. Missing note input on update preserves existing content; legacy plaintext writes atomically clear rich metadata. Mutation responses keep the legacy shape; fetch GET includeRichText=1 for canonical JSON.",
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9._:-]{16,128}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/NotesCreate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created resource; repeated key returns the same resource pointer with current authorized projection.",
+                        "headers": {
+                            "ETag": {
+                                "schema": {
+                                    "type": "string"
+                                },
+                                "description": "Quoted integer resource version, for example \"1\"."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["data"],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/NotesRecord"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Invalid, expired or revoked credential",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Current permission, scope or field permission denied",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Absent or invisible context/resource",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Idempotency payload conflict or archived lifecycle",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "412": {
+                        "description": "Stale version",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Input/filter validation failure",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "428": {
+                        "description": "Idempotency-Key or If-Match required",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Storage failure. Fixed metadata is logged; no SQL, bindings, note text or previous database exception are exposed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organisations/{organisation}/notes/{record}": {
+            "parameters": [
+                {
+                    "name": "organisation",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                {
+                    "name": "record",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "get": {
+                "operationId": "notes.records.show",
+                "summary": "Read one currently authorized tenant record",
+                "responses": {
+                    "200": {
+                        "description": "Current authorized resource projection.",
+                        "headers": {
+                            "ETag": {
+                                "schema": {
+                                    "type": "string"
+                                },
+                                "description": "Quoted integer resource version, for example \"1\"."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["data"],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/NotesRecord"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Invalid, expired or revoked credential",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Current permission, scope or field permission denied",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Absent or invisible context/resource",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Idempotency payload conflict or archived lifecycle",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "412": {
+                        "description": "Stale version",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Input/filter validation failure",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "428": {
+                        "description": "Idempotency-Key or If-Match required",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "includeRichText",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "enum": [0, 1],
+                            "default": 0
+                        },
+                        "description": "Explicit opt-in to the internal_note_rich_text envelope. Current note.read remains required; without it neither plain nor rich note content is selected or returned. Default0 retains the existing response."
+                    }
+                ],
+                "description": " Only the explicit includeRichText=1 opt-in adds the rich field. Unknown query fields and malformed boolean values are rejected."
+            },
+            "patch": {
+                "operationId": "notes.records.update",
+                "summary": "Update allowed fields with optimistic concurrency",
+                "parameters": [
+                    {
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^\"[1-9][0-9]{0,8}\"$"
+                        },
+                        "description": "Exact quoted current version; stale versions receive 412."
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/NotesUpdate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Current authorized resource projection.",
+                        "headers": {
+                            "ETag": {
+                                "schema": {
+                                    "type": "string"
+                                },
+                                "description": "Quoted integer resource version, for example \"1\"."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["data"],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/NotesRecord"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Invalid, expired or revoked credential",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Current permission, scope or field permission denied",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Absent or invisible context/resource",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Idempotency payload conflict or archived lifecycle",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "412": {
+                        "description": "Stale version",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Input/filter validation failure",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "428": {
+                        "description": "Idempotency-Key or If-Match required",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Storage failure. Fixed metadata is logged; no SQL, bindings, note text or previous database exception are exposed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": " Supply either internal_note_rich_text or internal_note, never both. Missing note input on update preserves existing content; legacy plaintext writes atomically clear rich metadata. Mutation responses keep the legacy shape; fetch GET includeRichText=1 for canonical JSON."
+            },
+            "delete": {
+                "operationId": "notes.records.archive",
+                "summary": "Archive one active record; retain data",
+                "description": "Explicit lifecycle operation; no hard deletion and no request body. Archived records remain readable with current permissions and cannot be updated.",
+                "parameters": [
+                    {
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^\"[1-9][0-9]{0,8}\"$"
+                        },
+                        "description": "Exact quoted current version; stale versions receive 412."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Current authorized resource projection.",
+                        "headers": {
+                            "ETag": {
+                                "schema": {
+                                    "type": "string"
+                                },
+                                "description": "Quoted integer resource version, for example \"1\"."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["data"],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/NotesRecord"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Invalid, expired or revoked credential",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Current permission, scope or field permission denied",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Absent or invisible context/resource",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Idempotency payload conflict or archived lifecycle",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "412": {
+                        "description": "Stale version",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Input/filter validation failure",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "428": {
+                        "description": "Idempotency-Key or If-Match required",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "securitySchemes": {
+            "bearer": {
+                "type": "http",
+                "scheme": "bearer",
+                "description": "Expiring and revocable Core API credential bound to actor + organisation + allowed permissions; current membership/app/entitlement checked per operation."
+            }
+        },
+        "schemas": {
+            "NotesRecord": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "public_id",
+                    "organisation_id",
+                    "title",
+                    "status",
+                    "version",
+                    "created_at",
+                    "updated_at"
+                ],
+                "properties": {
+                    "public_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "organisation_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "title": {
+                        "type": "string",
+                        "maxLength": 160
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": ["active", "archived"]
+                    },
+                    "version": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "description": "UTC timestamp in RFC3339 format",
+                        "format": "date-time"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "description": "UTC timestamp in RFC3339 format",
+                        "format": "date-time"
+                    },
+                    "internal_note": {
+                        "type": ["string", "null"],
+                        "maxLength": 4000,
+                        "description": "Present only with current notes.records.note.read permission. Rich writes derive this field from validated JSON. Legacy writes atomically clear rich content; default responses retain the original shape."
+                    },
+                    "internal_note_rich_text": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/RichTextEnvelope"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Only present for GET includeRichText=1 with current notes.records.note.read; null for legacy-only notes. Read projection revalidates canonical JSON and rederives internal_note when rich content exists."
+                    }
+                }
+            },
+            "NotesCreate": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["title"],
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 160
+                    },
+                    "internal_note": {
+                        "type": ["string", "null"],
+                        "maxLength": 4000,
+                        "description": "Requires current notes.records.note.write; forbidden input is rejected."
+                    },
+                    "internal_note_rich_text": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/RichTextEnvelope"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Requires current notes.records.note.write. Cannot coexist with internal_note in the same request; generated plaintext must fit4000 characters. Null explicitly clears the note."
+                    }
+                },
+                "not": {
+                    "required": ["internal_note", "internal_note_rich_text"]
+                }
+            },
+            "NotesUpdate": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [],
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 160
+                    },
+                    "internal_note": {
+                        "type": ["string", "null"],
+                        "maxLength": 4000,
+                        "description": "Requires current notes.records.note.write; forbidden input is rejected."
+                    },
+                    "internal_note_rich_text": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/RichTextEnvelope"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Requires current notes.records.note.write. Cannot coexist with internal_note in the same request; generated plaintext must fit4000 characters. Null explicitly clears the note."
+                    }
+                },
+                "minProperties": 1,
+                "not": {
+                    "required": ["internal_note", "internal_note_rich_text"]
+                }
+            },
+            "Problem": {
+                "type": "object",
+                "required": ["type", "title", "status", "code", "request_id"],
+                "properties": {
+                    "type": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "integer"
+                    },
+                    "code": {
+                        "type": "string"
+                    },
+                    "request_id": {
+                        "type": ["string", "null"]
+                    },
+                    "errors": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "NotesPage": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["data", "links", "meta"],
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "maxItems": 100,
+                        "items": {
+                            "$ref": "#/components/schemas/NotesRecord"
+                        }
+                    },
+                    "links": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["next", "previous"],
+                        "properties": {
+                            "next": {
+                                "type": ["string", "null"]
+                            },
+                            "previous": {
+                                "type": ["string", "null"]
+                            }
+                        }
+                    },
+                    "meta": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["per_page", "has_more"],
+                        "properties": {
+                            "per_page": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100
+                            },
+                            "has_more": {
+                                "type": "boolean"
+                            }
+                        }
+                    }
+                }
+            },
+            "RichTextMark": {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["type"],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "const": "bold"
+                            }
+                        }
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["type"],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "const": "italic"
+                            }
+                        }
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["type"],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "const": "underline"
+                            }
+                        }
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["type", "attrs"],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "const": "link"
+                            },
+                            "attrs": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["href"],
+                                "properties": {
+                                    "href": {
+                                        "type": "string",
+                                        "maxLength": 2048,
+                                        "pattern": "^[Hh][Tt][Tt][Pp][Ss]?:|^[Mm][Aa][Ii][Ll][Tt][Oo]:",
+                                        "description": "Absolute HTTP/HTTPS URLs without credentials or controls, or mailto with a single valid address and no query. Server applies the authoritative URL allowlist."
+                                    }
+                                }
+                            }
+                        }
+                    }
+                ]
+            },
+            "RichTextInline": {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["type", "text"],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "const": "text"
+                            },
+                            "text": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4000
+                            },
+                            "marks": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/RichTextMark"
+                                },
+                                "minItems": 0,
+                                "maxItems": 4
+                            }
+                        }
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["type"],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "const": "hardBreak"
+                            }
+                        }
+                    }
+                ]
+            },
+            "RichTextBlock": {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["type"],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "const": "paragraph"
+                            },
+                            "content": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/RichTextInline"
+                                },
+                                "minItems": 0,
+                                "maxItems": 5000
+                            },
+                            "attrs": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [],
+                                "properties": {
+                                    "textAlign": {
+                                        "type": ["string", "null"],
+                                        "enum": [
+                                            "left",
+                                            "center",
+                                            "right",
+                                            "justify",
+                                            null
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["type", "attrs"],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "const": "heading"
+                            },
+                            "content": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/RichTextInline"
+                                },
+                                "minItems": 0,
+                                "maxItems": 5000
+                            },
+                            "attrs": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["level"],
+                                "properties": {
+                                    "level": {
+                                        "type": "integer",
+                                        "enum": [2, 3]
+                                    },
+                                    "textAlign": {
+                                        "type": ["string", "null"],
+                                        "enum": [
+                                            "left",
+                                            "center",
+                                            "right",
+                                            "justify",
+                                            null
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["type", "content"],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "const": "bulletList"
+                            },
+                            "content": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["type", "content"],
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "const": "listItem"
+                                        },
+                                        "content": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/RichTextBlock"
+                                            },
+                                            "minItems": 1,
+                                            "maxItems": 5000
+                                        }
+                                    }
+                                },
+                                "minItems": 1,
+                                "maxItems": 5000
+                            }
+                        }
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["type", "content"],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "const": "orderedList"
+                            },
+                            "attrs": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [],
+                                "properties": {
+                                    "start": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 1000000
+                                    }
+                                }
+                            },
+                            "content": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["type", "content"],
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "const": "listItem"
+                                        },
+                                        "content": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/RichTextBlock"
+                                            },
+                                            "minItems": 1,
+                                            "maxItems": 5000
+                                        }
+                                    }
+                                },
+                                "minItems": 1,
+                                "maxItems": 5000
+                            }
+                        }
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["type", "content"],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "const": "blockquote"
+                            },
+                            "content": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/RichTextBlock"
+                                },
+                                "minItems": 1,
+                                "maxItems": 5000
+                            }
+                        }
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["type"],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "const": "horizontalRule"
+                            }
+                        }
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["type", "content"],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "const": "table"
+                            },
+                            "content": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["type"],
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "const": "tableRow"
+                                        },
+                                        "content": {
+                                            "type": "array",
+                                            "items": {
+                                                "oneOf": [
+                                                    {
+                                                        "type": "object",
+                                                        "additionalProperties": false,
+                                                        "required": [
+                                                            "type",
+                                                            "content"
+                                                        ],
+                                                        "properties": {
+                                                            "type": {
+                                                                "type": "string",
+                                                                "const": "tableCell"
+                                                            },
+                                                            "attrs": {
+                                                                "type": "object",
+                                                                "additionalProperties": false,
+                                                                "required": [],
+                                                                "properties": {
+                                                                    "colspan": {
+                                                                        "type": "integer",
+                                                                        "minimum": 1,
+                                                                        "maximum": 20
+                                                                    },
+                                                                    "rowspan": {
+                                                                        "type": "integer",
+                                                                        "minimum": 1,
+                                                                        "maximum": 100
+                                                                    },
+                                                                    "colwidth": {
+                                                                        "type": [
+                                                                            "array",
+                                                                            "null"
+                                                                        ],
+                                                                        "items": {
+                                                                            "type": "integer",
+                                                                            "minimum": 1,
+                                                                            "maximum": 2000
+                                                                        },
+                                                                        "minItems": 1,
+                                                                        "maxItems": 20
+                                                                    }
+                                                                }
+                                                            },
+                                                            "content": {
+                                                                "type": "array",
+                                                                "items": {
+                                                                    "$ref": "#/components/schemas/RichTextBlock"
+                                                                },
+                                                                "minItems": 1,
+                                                                "maxItems": 5000
+                                                            }
+                                                        }
+                                                    },
+                                                    {
+                                                        "type": "object",
+                                                        "additionalProperties": false,
+                                                        "required": [
+                                                            "type",
+                                                            "content"
+                                                        ],
+                                                        "properties": {
+                                                            "type": {
+                                                                "type": "string",
+                                                                "const": "tableHeader"
+                                                            },
+                                                            "attrs": {
+                                                                "type": "object",
+                                                                "additionalProperties": false,
+                                                                "required": [],
+                                                                "properties": {
+                                                                    "colspan": {
+                                                                        "type": "integer",
+                                                                        "minimum": 1,
+                                                                        "maximum": 20
+                                                                    },
+                                                                    "rowspan": {
+                                                                        "type": "integer",
+                                                                        "minimum": 1,
+                                                                        "maximum": 100
+                                                                    },
+                                                                    "colwidth": {
+                                                                        "type": [
+                                                                            "array",
+                                                                            "null"
+                                                                        ],
+                                                                        "items": {
+                                                                            "type": "integer",
+                                                                            "minimum": 1,
+                                                                            "maximum": 2000
+                                                                        },
+                                                                        "minItems": 1,
+                                                                        "maxItems": 20
+                                                                    }
+                                                                }
+                                                            },
+                                                            "content": {
+                                                                "type": "array",
+                                                                "items": {
+                                                                    "$ref": "#/components/schemas/RichTextBlock"
+                                                                },
+                                                                "minItems": 1,
+                                                                "maxItems": 5000
+                                                            }
+                                                        }
+                                                    }
+                                                ]
+                                            },
+                                            "minItems": 0,
+                                            "maxItems": 20
+                                        }
+                                    }
+                                },
+                                "minItems": 1,
+                                "maxItems": 100
+                            }
+                        }
+                    }
+                ],
+                "description": "Standard profile blocks. listItem starts with a paragraph. The backend validates a nonoverlapping rectangular table grid; total logical columns <=20, rows <=100, spans stay inside the table; colwidth length equals colspan. Images, code, source HTML and unknown nodes/attributes are rejected."
+            },
+            "RichTextEnvelope": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["content", "schemaVersion"],
+                "properties": {
+                    "content": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["type", "content"],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "const": "doc"
+                            },
+                            "content": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/RichTextBlock"
+                                },
+                                "minItems": 0,
+                                "maxItems": 5000
+                            }
+                        }
+                    },
+                    "schemaVersion": {
+                        "type": "integer",
+                        "const": 1
+                    }
+                },
+                "description": "STANDARD document schema v1. Max 262144 serialized UTF-8 bytes, 5000 nodes, depth20, 100 table rows and20 columns. Total leaf text and resulting plaintext including paragraph newlines/table tabs must each fit4000 Unicode characters. Images, source HTML, code and unknown nodes/attributes are rejected. Null clears plaintext and rich metadata; omitted content leaves both unchanged."
+            }
+        }
+    }
+}

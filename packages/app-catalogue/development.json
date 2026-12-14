@@ -1,0 +1,15 @@
+{
+    "schema": "kampilo.app-catalogue/1",
+    "apps": [
+        {
+            "id": "kampilo.projects",
+            "name": "Kompas",
+            "directory": "projects"
+        },
+        {
+            "id": "kampilo.kitchen",
+            "name": "Proviand",
+            "directory": "kitchen"
+        }
+    ]
+}

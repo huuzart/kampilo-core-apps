@@ -1,0 +1,63 @@
+{
+    "manifest_schema": "kampilo.app/1",
+    "id": "kampilo.projects",
+    "name": "Kompas",
+    "version": "0.1.0",
+    "requires": {
+        "core": ">=2.0.0-alpha.52 <3.0.0",
+        "contracts": ">=1.9.0 <2.0.0"
+    },
+    "namespace": "Kampilo\\Projects\\",
+    "source": "src",
+    "provider": "Kampilo\\Projects\\ProjectsServiceProvider",
+    "pages": "resources/js/pages",
+    "code_installation_scope": "instance",
+    "activation_scope": "organisation",
+    "data_classification": "tenant",
+    "permissions": ["projects.records.read", "projects.records.manage", "projects.types.manage"],
+    "operations": [
+        "projects.records.list",
+        "projects.records.show",
+        "projects.records.create",
+        "projects.records.update",
+        "projects.records.apps",
+        "projects.records.archive",
+        "projects.records.reactivate",
+        "projects.roles.projects",
+        "projects.roles.list",
+        "projects.roles.set",
+        "projects.roles.team",
+        "projects.types.list",
+        "projects.types.show",
+        "projects.types.create",
+        "projects.types.update"
+    ],
+    "distribution": "prebuilt_signed_composition",
+    "schema_release": "Projects1",
+    "openapi": "openapi.json",
+    "navigation": {
+        "title": "Kompas",
+        "path": "/organisations/{organisation}/projects",
+        "permission": "projects.records.read",
+        "icon": "apps",
+        "directAccess": true
+    },
+    "role_presets": [
+        {
+            "id": "4dfbb043-679e-44ba-a3fc-6fc61c621454",
+            "key": "user",
+            "label": "Gebruiker",
+            "description": "Bekijk projecten binnen deze organisatie.",
+            "version": 1,
+            "permissions": ["projects.records.read"]
+        },
+        {
+            "id": "a900c09e-30da-47b6-9ff9-9dba3e809745",
+            "key": "admin",
+            "label": "Beheerder",
+            "description": "Beheer projecten en projectsoorten binnen deze organisatie.",
+            "version": 1,
+            "permissions": ["projects.records.read", "projects.records.manage", "projects.types.manage"]
+        }
+    ]
+}
