@@ -13,6 +13,7 @@ for (const name of ['projects', 'kitchen', 'notes']) {
     }
     if (!entries[name + '-index']) throw new Error('Missing app entry point for ' + name);
 }
+cpSync('lib/contact-extensions.ts', join(js, 'lib/contact-extensions.ts'), { errorOnExist: true, force: false });
 cpSync('components/contacts', join(js, 'components/contacts'), { recursive: true, errorOnExist: true, force: false });
 cpSync('tools/frontend-tests', 'base/tools/frontend-tests', { recursive: true, errorOnExist: true, force: false });
 const config = join(app, 'vite.config.ts');

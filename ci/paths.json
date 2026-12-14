@@ -6,6 +6,7 @@
   "ci/prepare.mjs",
   "components/contacts/catalog-picker.tsx",
   "components/contacts/catalog-types.ts",
+  "lib/contact-extensions.ts",
   "packages/app-catalogue/catalogue.json",
   "packages/app-catalogue/development.json",
   "packages/kitchen/database/migrations/2026_12_08_120000_create_kitchen_tables.php",
