@@ -42,15 +42,16 @@ final class KitchenDayController
         $diet = $people && $this->access->permitsProject($context, $ref, KitchenAccess::NAMES);
         $roster = $people && $this->access->permitsProject($context, $ref, KitchenAccess::ROSTER);
         $attendance = $people && $this->access->permitsProject($context, $ref, KitchenAccess::ATTENDANCE);
+        $mayCount = $this->access->permitsProject($context, $ref, KitchenAccess::COUNTS);
         $rows = [];
         $previous = $next = null;
         if ($date !== null && $ref->startsOn !== null && $ref->endsOn !== null) {
             Meal::key($ref, $date, 'breakfast');
-            $rows = DB::transaction(function () use ($context, $ref, $date, $roster): array {
+            $rows = DB::transaction(function () use ($context, $ref, $date, $api, $roster): array {
                 $meals = array_map(fn (string $time): string => Meal::key($ref, $date, $time), array_keys(Meal::DAY_TIMES));
                 $counts = $this->diners->servingsFor($context, $ref, $meals);
                 $first = $counts[$meals[0]];
-                $preview = $roster && $first['source'] === 'legacy' && ! $first['expired']
+                $preview = $api && $roster && $first['source'] === 'legacy' && ! $first['expired']
                     ? $this->diners->servingsFor($context, $ref, $meals, true) : [];
                 $rows = [];
                 foreach (Meal::DAY_TIMES as $time => $label) {
@@ -72,30 +73,30 @@ final class KitchenDayController
             'canEditDiet' => $diet && $this->access->permitsProject($context, $ref, KitchenAccess::EDIT),
             'canFind' => $roster && $this->authorization->allows($context, 'core', 'core.contacts.lookup'),
             'canUseContactDiet' => $diet && $this->access->permitsOrganisation($context, KitchenAccess::CONTACT_READ),
-            'canConvert' => $roster && $attendance && $this->access->permitsProject($context, $ref, KitchenAccess::COUNTS),
             'canMenu' => $this->access->permitsProject($context, $ref, KitchenAccess::MENU),
             'substances' => $diet ? array_values($this->substances->catalog($context)) : [],
         ];
         if ($api) {
-            return response()->json($data);
+            return response()->json($data + ['canConvert' => $roster && $attendance && $mayCount]);
         }
+        $canCount = ! $data['rosterActive'] && $mayCount;
         Inertia::encryptHistory();
 
         return Inertia::render('kitchen/day', $data + [
             'times' => Meal::DAY_TIMES,
             'days' => fn (): array => $ref->startsOn !== null && $ref->endsOn !== null
-                ? $this->calendar($context, $ref, $ref->startsOn, $ref->endsOn) : [],
-            'canCount' => ! $data['rosterActive'] && $this->access->permitsProject($context, $ref, KitchenAccess::COUNTS),
+                ? $this->calendar($context, $ref, $ref->startsOn, $ref->endsOn, $canCount) : [],
+            'canCount' => $canCount,
             'organisation' => $request->attributes->get('kampilo.organisation'),
             'appWorkspace' => $this->workspace->menu($context, KitchenAccess::APP, $ref, 'kitchen.web.day.index'),
             'menuView' => $input['menuView'] ?? null, 'menuTime' => $input['menuTime'] ?? null, 'menuDate' => $input['menuDate'] ?? null,
         ])->toResponse($request);
     }
 
-    /** @return list<array{date:string,totals:array<string,?int>}> */
-    private function calendar(ExecutionContext $context, ProjectRef $project, string $first, string $last): array
+    /** @return list<array{date:string,totals:array<string,?int>,countOverrides?:array<string,?int>}> */
+    private function calendar(ExecutionContext $context, ProjectRef $project, string $first, string $last, bool $canCount): array
     {
-        return DB::transaction(function () use ($context, $project, $first, $last): array {
+        return DB::transaction(function () use ($context, $project, $first, $last, $canCount): array {
             $days = [];
             $meals = [];
             $end = new DateTimeImmutable($last);
@@ -110,10 +111,17 @@ final class KitchenDayController
             $result = [];
             foreach ($days as $date) {
                 $totals = [];
+                $countOverrides = [];
                 foreach (array_keys(Meal::DAY_TIMES) as $time) {
-                    $totals[$time] = $counts[$date.':'.$time]['total'];
+                    $meal = $counts[$date.':'.$time];
+                    $totals[$time] = $meal['total'];
+                    $countOverrides[$time] = $meal['override'];
                 }
-                $result[] = ['date' => $date, 'totals' => $totals];
+                $day = ['date' => $date, 'totals' => $totals];
+                if ($canCount) {
+                    $day['countOverrides'] = $countOverrides;
+                }
+                $result[] = $day;
             }
 
             return $result;

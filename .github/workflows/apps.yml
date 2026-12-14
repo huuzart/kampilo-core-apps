@@ -1,7 +1,7 @@
 name: Core apps
 on:
   push:
-    branches: [main]
+    branches: [main, 'codex/dev-release-proviand-dagtelling']
   pull_request:
     branches: [main]
 
@@ -70,7 +70,7 @@ jobs:
           '
           php -n -r 'exit(extension_loaded("pdo_mysql") ? 1 : 0);'
       - name: Require successful Core checks for this exact revision
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -105,7 +105,7 @@ jobs:
         working-directory: base
         run: node --test tools/frontend-tests/{apps,project-workspace-navigation,notes-rich-text}.test.mjs
       - name: Verify the production dependencies and test the packaged application
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push'
         working-directory: base
         run: |
           set -euo pipefail
@@ -121,7 +121,7 @@ jobs:
             core-apps.tar core-apps.manifest.json core-apps.manifest.sig core-apps.ci-public-key.txt core-apps.sha256 core-apps.build.json receipt.json
           sha256sum "$RUNNER_TEMP/kampilo-core.tar.gz"
       - name: Publish only the checked package
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: kampilo-core-${{ github.run_id }}-${{ github.run_attempt }}
@@ -132,7 +132,7 @@ jobs:
 
   provenance:
     needs: apps
-    if: github.repository == 'huuzart/kampilo-core-apps' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.repository == 'huuzart/kampilo-core-apps' && github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:
@@ -162,7 +162,7 @@ jobs:
             sleep "$wait"
             if gh attestation verify "$archive" --repo "$GITHUB_REPOSITORY" \
               --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/apps.yml" \
-              --source-digest "$GITHUB_SHA" --source-ref refs/heads/main --deny-self-hosted-runners; then
+              --source-digest "$GITHUB_SHA" --source-ref "$GITHUB_REF" --deny-self-hosted-runners; then
               echo "SHA-256 $(sha256sum "$archive" | cut -d ' ' -f1)" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi

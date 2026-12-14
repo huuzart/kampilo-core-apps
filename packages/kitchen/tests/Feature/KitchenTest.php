@@ -644,6 +644,7 @@ final class KitchenTest extends TestCase
         $admin = $this->adminToken();
         $changes = [
             ['time' => 'breakfast', 'ordinary' => 12, 'version' => 0],
+            ['time' => 'lunch', 'ordinary' => 0, 'version' => 0],
             ['time' => 'dinner', 'ordinary' => 26, 'version' => 0],
         ];
         $this->putJson($api.'/counts', ['date' => $date, 'changes' => $changes], $admin)->assertNoContent();
@@ -651,7 +652,9 @@ final class KitchenTest extends TestCase
         $this->actingAs($this->admin)->get($web)->assertInertia(fn (Assert $page) => $page->component('kitchen/day')
             ->where('date', null)->has('days', 3)->where('days.0.date', '2027-07-12')->where('days.1.date', $date)
             ->where('days.0.totals.dinner', 0)->where('days.1.totals.breakfast', 12)->where('days.1.totals.dinner', 26)
-            ->where('days.2.totals.dinner', 0)->where('canCount', true)->missing('people'));
+            ->where('days.1.countOverrides.breakfast', 12)->where('days.1.countOverrides.lunch', 0)
+            ->where('days.1.countOverrides.dinner', 26)->where('days.0.countOverrides.dinner', null)
+            ->where('days.2.totals.dinner', 0)->where('canCount', true)->missing('canConvert')->missing('people'));
         $this->get($web.'?date='.$date)->assertInertia(fn (Assert $page) => $page->component('kitchen/day')
             ->where('date', $date)->has('rows', 5)->where('rows.3.counts.override', 26));
         $this->getJson($api, $admin)->assertOk()->assertJsonPath('date', '2027-07-12')->assertJsonMissingPath('days');
@@ -672,7 +675,7 @@ final class KitchenTest extends TestCase
         $reader = $this->token($this->viewer, [KitchenAccess::OPEN, KitchenAccess::TOTALS, KitchenAccess::COUNTS]);
         $this->putJson($api.'/counts', ['date' => $date, 'changes' => $changes], $reader)->assertForbidden();
         $this->actingAs($this->viewer)->get($web)->assertInertia(fn (Assert $page) => $page->where('canCount', false)
-            ->where('days.1.totals.dinner', 40)->missing('people'));
+            ->where('days.1.totals.dinner', 40)->missing('days.1.countOverrides')->missing('people'));
     }
 
     public function test_campaign_grid_uses_each_moment_for_group_portions_and_keeps_print_anonymous(): void
@@ -711,6 +714,9 @@ final class KitchenTest extends TestCase
             }
         }
         $this->postJson($day.'/convert', ['reviewed' => true], $admin)->assertNoContent();
+        $webDay = '/organisations/'.$this->tenant->id.'/kitchen/projects/'.$this->project.'/day';
+        $this->actingAs($this->admin)->get($webDay)->assertInertia(fn (Assert $page) => $page->component('kitchen/day')
+            ->where('rosterActive', true)->where('canCount', false)->missing('days.0.countOverrides'));
         $plan = ['date' => $date, 'time' => 'dinner', 'recipe' => $recipeId, 'recipeVersion' => 1, 'fixed' => null, 'version' => 0];
         $ordinary = (string) Str::uuid7();
         $this->putJson($menu.'/dishes/'.$ordinary, [...$plan, 'group' => 'ordinary', 'course' => 'main'], $admin)->assertNoContent();
