@@ -1,0 +1,117 @@
+import { router, useHttp } from '@inertiajs/react';
+import { Button } from '@kampilo/ui/components/button';
+import { Card, CardContent } from '@kampilo/ui/components/card';
+import { Input } from '@kampilo/ui/components/input';
+import { Label } from '@kampilo/ui/components/label';
+import { useState } from 'react';
+import {
+    errorMessage,
+    Feedback,
+    kitchen,
+    KitchenScreen,
+    type Organisation,
+    type Substance,
+} from './shared';
+
+function SubstanceState({ item, base }: { item: Substance; base: string }) {
+    const form = useHttp({ archived: !item.archived, version: item.version });
+    const [failure, setFailure] = useState<string | null>(null);
+    return (
+        <div>
+            <Button
+                type="button"
+                variant="outline"
+                disabled={form.processing}
+                onClick={() => {
+                    void form
+                        .patch(base + '/' + item.id, {
+                            onSuccess: () => router.reload(),
+                        })
+                        .catch(() => setFailure(errorMessage));
+                }}
+            >
+                {item.archived ? 'Opnieuw activeren' : 'Archiveren'}
+            </Button>
+            <Feedback text={failure} />
+        </div>
+    );
+}
+
+export default function Substances({
+    organisation,
+    substances,
+}: {
+    organisation: Organisation;
+    substances: Substance[];
+}) {
+    const form = useHttp({ name: '' });
+    const [failure, setFailure] = useState<string | null>(null);
+    const base = kitchen(organisation.id) + '/configuration/substances';
+    return (
+        <KitchenScreen
+            organisation={organisation}
+            title="Allergenen en stoffen"
+            description="Voeg een stof toe die vervolgens in Connect en Proviand gekozen kan worden. Oude koppelingen blijven leesbaar na archivering van de stof."
+        >
+            <Card>
+                <CardContent className="space-y-5">
+                    <form
+                        className="flex flex-wrap items-end gap-3"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            setFailure(null);
+                            void form
+                                .post(base, {
+                                    onSuccess: () => {
+                                        form.reset();
+                                        router.reload();
+                                    },
+                                    onError: (errors) =>
+                                        setFailure(
+                                            String(
+                                                Object.values(errors)[0] ??
+                                                    errorMessage,
+                                            ),
+                                        ),
+                                })
+                                .catch(() => setFailure(errorMessage));
+                        }}
+                    >
+                        <div className="space-y-2">
+                            <Label htmlFor="substance-name">Nieuwe stof</Label>
+                            <Input
+                                id="substance-name"
+                                required
+                                maxLength={100}
+                                value={form.data.name}
+                                onChange={(event) =>
+                                    form.setData('name', event.target.value)
+                                }
+                            />
+                        </div>
+                        <Button disabled={form.processing}>Toevoegen</Button>
+                    </form>
+                    <Feedback text={failure} />
+                    <ul className="divide-y">
+                        {substances.map((item) => (
+                            <li
+                                key={item.id}
+                                className="flex flex-wrap items-center justify-between gap-2 py-2"
+                            >
+                                <span>
+                                    {item.name}
+                                    {item.archived ? ' · Gearchiveerd' : ''}
+                                </span>
+                                <SubstanceState
+                                    key={item.version}
+                                    item={item}
+                                    base={base}
+                                />
+                            </li>
+                        ))}
+                    </ul>
+                </CardContent>
+            </Card>
+        </KitchenScreen>
+    );
+}

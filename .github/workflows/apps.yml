@@ -1,0 +1,49 @@
+name: Core apps
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '24.19.0'
+          package-manager-cache: false
+      - name: Check published files
+        run: node ci/check-source.mjs
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: huuzart/kampilo-core
+          ref: c1258c2834e6092b0faf57332fb431a7f64900ae
+          path: base
+          persist-credentials: false
+      - name: Prepare app pages with the pinned public UI
+        run: node ci/prepare.mjs
+      - name: Install locked dependencies
+        working-directory: base
+        run: |
+          npm install --global pnpm@11.19.0
+          pnpm install --frozen-lockfile
+      - name: Type-check all app screens and build the frontend
+        working-directory: base
+        run: |
+          pnpm --filter @kampilo/core types:check
+          pnpm --filter @kampilo/core build
+      - name: Test Kompas, Proviand and Memo
+        working-directory: base
+        run: node --test tools/frontend-tests/{apps,project-workspace-navigation,notes-rich-text}.test.mjs
