@@ -629,7 +629,7 @@ final class KitchenTest extends TestCase
             KitchenAccess::COUNTS, KitchenAccess::MENU, KitchenAccess::PLAN, KitchenAccess::PURCHASES, KitchenAccess::PURCHASE_STANDARDS], true);
         $project = $this->api().'/projects/'.$this->project;
         $list = $project.'/purchases';
-        $standards = $this->api().'/configuration/purchase-standards';
+        $standards = $list.'/standards';
         $amounts = ['stock' => '0', 'pack' => '1', 'buy' => null, 'bought' => '0'];
         $this->getJson($list, $buyer)->assertOk()->assertJsonCount(0, 'items')->assertJsonCount(0, 'menuItems');
         $napkins = (string) Str::uuid7();
@@ -706,6 +706,51 @@ final class KitchenTest extends TestCase
         $this->actingAs($this->admin)->get('/organisations/'.$this->tenant->id.'/kitchen/projects/'.$this->project.'/purchases')
             ->assertInertia(fn (Assert $page) => $page->component('kitchen/purchases')->where('project.id', $this->project)
                 ->where('canManage', true)->has('items', 2)->has('menuItems', 3));
+    }
+
+    public function test_purchase_standards_and_navigation_follow_the_project(): void
+    {
+        $group = $this->group($this->admin, []);
+        app(OrganisationProjectAppAccess::class)->set($this->ctx($this->admin), KitchenAccess::APP, 'group', $group, true, 0);
+        $this->grant('shopper', 'group', $group);
+        $buyer = $this->token($this->admin, [KitchenAccess::OPEN, KitchenAccess::TOTALS, KitchenAccess::MENU, KitchenAccess::PURCHASES]);
+        $projectBase = $this->api().'/projects/';
+        $first = $projectBase.$this->project.'/purchases';
+        $id = (string) Str::uuid7();
+        $row = ['name' => 'Servietten', 'unit' => 'stuks', 'needed' => '50', 'version' => 0];
+        $this->putJson($first.'/standards/'.$id, $row, $buyer)->assertNoContent();
+
+        $records = app(ProjectRecords::class);
+        $type = $records->saveType($this->ctx($this->admin), ['name' => 'Uitstap', 'app_ids' => [KitchenAccess::APP]]);
+        $secondId = $records->create($this->ctx($this->admin), ['name' => 'Tweede kamp', 'type_id' => $type, 'starts_on' => '2027-07-12',
+            'ends_on' => '2027-07-12', 'status' => 'active', 'submission_id' => (string) Str::uuid()]);
+        $second = $projectBase.$secondId.'/purchases';
+        $this->getJson($second.'/standards', $buyer)->assertForbidden();
+        $this->putJson($second.'/standards/'.$id, $row, $buyer)->assertForbidden();
+        $this->grant('shopper', 'group', $group, $secondId);
+        $this->getJson($second.'/standards', $buyer)->assertOk()->assertJsonCount(0, 'standards');
+        $this->putJson($second.'/items/'.$id, $row + ['standard' => $id,
+            'stock' => '0', 'bought' => '0', 'pack' => '1', 'buy' => null], $buyer)->assertNotFound();
+        $this->putJson($second.'/standards/'.$id, [...$row, 'needed' => '80'], $buyer)->assertNoContent();
+        $this->getJson($first.'/standards', $buyer)->assertOk()->assertJsonPath('project.id', $this->project)
+            ->assertJsonPath('standards.0.needed', 50)->assertJsonCount(0, 'legacyStandards');
+        $this->getJson($second, $buyer)->assertOk()->assertJsonPath('standards.0.needed', 80);
+        $this->patchJson($second.'/standards/'.$id.'/state', ['action' => 'archive', 'version' => 1], $buyer)->assertNoContent();
+        $this->getJson($second.'/standards?archived=1', $buyer)->assertOk()->assertJsonPath('standards.0.needed', 80);
+        $this->getJson($first.'/standards', $buyer)->assertOk()->assertJsonPath('standards.0.needed', 50);
+
+        $web = '/organisations/'.$this->tenant->id.'/kitchen';
+        $recipes = $web.'/recipes?project='.$this->project;
+        $firstWeb = $web.'/projects/'.$this->project.'/purchases';
+        $this->actingAs($this->admin)->get($firstWeb.'/standards')->assertInertia(fn (Assert $page) => $page
+            ->component('kitchen/purchases')->where('mode', 'standards')->where('project.id', $this->project)
+            ->where('appWorkspace.sections.0.label', 'Planning')->where('appWorkspace.sections.0.items.0.label', 'Eters')
+            ->where('appWorkspace.sections.0.items.1.label', 'Menu')->where('appWorkspace.sections.0.items.2.href', $recipes)
+            ->where('appWorkspace.sections.1.label', 'Aankopen')->where('appWorkspace.sections.1.items.0.href', $firstWeb)
+            ->where('appWorkspace.sections.1.items.1.current', true)->where('appWorkspace.sections.2.label', 'Rapportages'));
+        $this->get($recipes)->assertInertia(fn (Assert $page) => $page->component('kitchen/recipes')
+            ->where('appWorkspace.project.id', $this->project)->where('appWorkspace.sections.0.items.2.current', true));
+        $this->get($web.'/configuration/purchase-standards')->assertRedirect($web.'/projects');
     }
 
     public function test_recipe_photos_follow_versions_and_require_recipe_access(): void

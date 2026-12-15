@@ -116,9 +116,12 @@ final class KitchenMenuController
             return response()->json($data);
         }
 
+        $project = $request->validate(['project' => ['sometimes', 'uuid']])['project'] ?? null;
+        $reference = $project === null ? null : $this->access->project($context, $project, KitchenAccess::TOTALS);
+
         return Inertia::render('kitchen/recipes', $data + [
             'organisation' => $request->attributes->get('kampilo.organisation'),
-            'appWorkspace' => $this->workspace->menu($context, KitchenAccess::APP, null, 'kitchen.web.recipes.index'),
+            'appWorkspace' => $this->workspace->menu($context, KitchenAccess::APP, $reference, 'kitchen.web.recipes.index'),
         ])->toResponse($request);
     }
 

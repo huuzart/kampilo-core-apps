@@ -38,12 +38,15 @@ foreach (['web', 'api'] as $transport) {
                 Route::patch('/items/{item}/state', [KitchenPurchasesController::class, 'projectState'])->whereUuid('item')->name('items.state');
                 Route::put('/ingredients/{ingredient}/{unit}', [KitchenPurchasesController::class, 'saveIngredient'])
                     ->whereUuid('ingredient')->whereIn('unit', Cookbook::UNITS)->name('ingredients.save');
+                Route::get('/standards', [KitchenPurchasesController::class, 'standards'])->name('standards.index');
+                Route::put('/standards/{item}', [KitchenPurchasesController::class, 'saveStandard'])->whereUuid('item')->name('standards.save');
+                Route::patch('/standards/{item}/state', [KitchenPurchasesController::class, 'standardState'])->whereUuid('item')->name('standards.state');
             });
-            Route::prefix('/configuration/purchase-standards')->name('purchases.standards.')->group(function (): void {
-                Route::get('/', [KitchenPurchasesController::class, 'standards'])->name('index');
-                Route::put('/{item}', [KitchenPurchasesController::class, 'saveStandard'])->whereUuid('item')->name('save');
-                Route::patch('/{item}/state', [KitchenPurchasesController::class, 'standardState'])->whereUuid('item')->name('state');
-            });
+            if ($transport === 'web') {
+                Route::get('/configuration/purchase-standards', static fn (string $organisation) => redirect()->route(
+                    'project-workspace.index', ['organisation' => $organisation, 'app' => 'kitchen'],
+                ));
+            }
             Route::get('/recipes', [KitchenMenuController::class, 'recipes'])->name('recipes.index');
             Route::get('/recipes/{recipe}', [KitchenMenuController::class, 'recipe'])->whereUuid('recipe')->name('recipes.show');
             Route::get('/recipes/{recipe}/photo', [KitchenMenuController::class, 'recipePhoto'])->whereUuid('recipe')->name('recipes.photo');

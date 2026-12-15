@@ -53,7 +53,7 @@ final class PurchaseList
 
             return [
                 'items' => $items, 'menuItems' => $menuItems,
-                'standards' => $canManage && ! $archived ? $this->standards($context, false, $selected) : [],
+                'standards' => $canManage && ! $archived ? $this->standards($context, $project->id, false, $selected) : [],
             ];
         });
     }
@@ -62,27 +62,44 @@ final class PurchaseList
      * @param  list<string>  $selected
      * @return list<array{id:string,name:string,unit:string,needed:float,version:int}>
      */
-    public function standards(ExecutionContext $context, bool $archived, array $selected = []): array
+    public function standards(ExecutionContext $context, string $project, bool $archived, array $selected = []): array
     {
-        $query = $this->standardRows($context)->whereNotIn('id', $selected)->orderBy('name')->orderBy('id');
+        $query = $this->standardRows($context, $project)->whereNotIn('id', $selected);
         $archived ? $query->whereNotNull('archived_at') : $query->whereNull('archived_at');
 
-        return $query->get()->map(static fn (stdClass $row): array => [
+        return $this->standardOptions($query);
+    }
+
+    /** @return list<array{id:string,name:string,unit:string,needed:float,version:int}> */
+    public function legacyStandards(ExecutionContext $context, string $project): array
+    {
+        if (! $this->access->permitsOrganisation($context, KitchenAccess::PURCHASE_STANDARDS)) {
+            return [];
+        }
+
+        return $this->standardOptions(DB::table('kitchen_purchase_standards')->where('organisation_id', $context->organisationId)
+            ->whereNull('archived_at')->whereNotIn('id', $this->standardRows($context, $project)->select('id')));
+    }
+
+    /** @return list<array{id:string,name:string,unit:string,needed:float,version:int}> */
+    private function standardOptions(Builder $query): array
+    {
+        return $query->orderBy('name')->orderBy('id')->get()->map(static fn (stdClass $row): array => [
             'id' => (string) $row->id, 'name' => (string) $row->name, 'unit' => (string) $row->unit,
             'needed' => (float) $row->needed, 'version' => (int) $row->version,
         ])->all();
     }
 
     /** @param  array{name:string,unit:string,needed:string}  $values */
-    public function saveStandard(ExecutionContext $context, string $id, array $values, int $version): void
+    public function saveStandard(ExecutionContext $context, string $project, string $id, array $values, int $version): void
     {
-        DB::transaction(function () use ($context, $id, $values, $version): void {
+        DB::transaction(function () use ($context, $project, $id, $values, $version): void {
             DietDetails::lock($context);
-            $this->access->organisation($context, KitchenAccess::PURCHASE_STANDARDS);
-            $this->save($this->standardRows($context)->where('id', $id), $version, $values, [
-                'organisation_id' => $context->organisationId, 'id' => $id,
+            $this->manageProject($context, $project);
+            $this->save($this->standardRows($context, $project)->where('id', $id), $version, $values, [
+                'organisation_id' => $context->organisationId, 'project_id' => $project, 'id' => $id,
             ]);
-            $this->audit->record($context, 'kitchen.purchases.standards.save', $id, $version + 1, ['purchase_standard']);
+            $this->audit->record($context, 'kitchen.purchases.standards.save', $project, $version + 1, ['purchase_standard']);
         });
     }
 
@@ -104,7 +121,7 @@ final class PurchaseList
                 $name ??= $previous->name;
             } elseif ($input['standard'] !== null) {
                 abort_unless($id === $input['standard'], 422);
-                $standard = $this->standardRows($context)->where('id', $id)->whereNull('archived_at')->first();
+                $standard = $this->standardRows($context, $project)->where('id', $id)->whereNull('archived_at')->first();
                 abort_if($standard === null, 404);
                 abort_unless($unit === $standard->unit, 409);
                 $name = (string) $standard->name;
@@ -133,17 +150,13 @@ final class PurchaseList
         });
     }
 
-    public function changeState(ExecutionContext $context, ?string $project, string $id, string $action, int $version): void
+    public function changeState(ExecutionContext $context, string $project, string $id, string $action, int $version, bool $standard = false): void
     {
-        DB::transaction(function () use ($context, $project, $id, $action, $version): void {
+        DB::transaction(function () use ($context, $project, $id, $action, $version, $standard): void {
             DietDetails::lock($context);
-            if ($project === null) {
-                $this->access->organisation($context, KitchenAccess::PURCHASE_STANDARDS);
-                $rows = $this->standardRows($context);
-            } else {
-                $this->manageProject($context, $project);
-                $rows = $this->projectRows($context, $project)->where('source', 'project');
-            }
+            $this->manageProject($context, $project);
+            $rows = $standard ? $this->standardRows($context, $project)
+                : $this->projectRows($context, $project)->where('source', 'project');
             $rows->where('id', $id)->where('version', $version);
             if ($action === 'archive') {
                 $changed = $rows->whereNull('archived_at')->update(['archived_at' => now(), 'version' => $version + 1]);
@@ -154,7 +167,7 @@ final class PurchaseList
                 $changed = $rows->whereNotNull('archived_at')->delete();
             }
             abort_unless($changed === 1, 409, 'kitchen_version_conflict');
-            $this->audit->record($context, 'kitchen.purchases.'.$action, $project ?? $id, $version + 1, [$project === null ? 'purchase_standard' : 'purchase_item']);
+            $this->audit->record($context, 'kitchen.purchases.'.$action, $project, $version + 1, [$standard ? 'purchase_standard' : 'purchase_item']);
         });
     }
 
@@ -210,7 +223,7 @@ final class PurchaseList
         ];
     }
 
-    private function manageProject(ExecutionContext $context, string $project): ProjectRef
+    public function manageProject(ExecutionContext $context, string $project): ProjectRef
     {
         $this->access->project($context, $project, KitchenAccess::MENU);
         $this->access->project($context, $project, KitchenAccess::TOTALS);
@@ -234,8 +247,8 @@ final class PurchaseList
         return DB::table('kitchen_purchases')->where('organisation_id', $context->organisationId)->where('project_id', $project);
     }
 
-    private function standardRows(ExecutionContext $context): Builder
+    private function standardRows(ExecutionContext $context, string $project): Builder
     {
-        return DB::table('kitchen_purchase_standards')->where('organisation_id', $context->organisationId);
+        return DB::table('kitchen_project_purchase_standards')->where('organisation_id', $context->organisationId)->where('project_id', $project);
     }
 }

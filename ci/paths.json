@@ -25,6 +25,7 @@
   "packages/kitchen/database/migrations/2026_12_14_090000_add_kitchen_recipe_preparation_rich_text.php",
   "packages/kitchen/database/migrations/2026_12_14_110000_create_kitchen_recipe_photos.php",
   "packages/kitchen/database/migrations/2026_12_15_090000_create_kitchen_purchases.php",
+  "packages/kitchen/database/migrations/2026_12_15_110000_project_scope_kitchen_purchase_standards.php",
   "packages/kitchen/manifest.json",
   "packages/kitchen/openapi.json",
   "packages/kitchen/phpunit.xml",

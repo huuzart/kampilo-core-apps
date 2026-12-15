@@ -39,13 +39,14 @@ type Ingredient = Article & { ingredient: string; uses: Use[] };
 type Project = { id: string; name: string };
 type Props = {
     organisation: Organisation;
+    project: Project;
     archived: boolean;
     units: string[];
     standards: Standard[];
 } & (
-    | { project: null }
+    | { mode: 'standards'; legacyStandards: Standard[] }
     | {
-          project: Project;
+          mode: 'list';
           canManage: boolean;
           items: Article[];
           menuItems: Ingredient[];
@@ -64,6 +65,10 @@ type Draft = {
 type PendingDelete = { id: string; name: string; version: number };
 
 const number = new Intl.NumberFormat('nl-BE', { maximumFractionDigits: 4 });
+const preciseNumber = new Intl.NumberFormat('nl-BE', {
+    maximumFractionDigits: 7,
+});
+const scaledUnits: Partial<Record<string, string>> = { g: 'kg', ml: 'l' };
 const dateFormat = new Intl.DateTimeFormat('nl-BE', {
     dateStyle: 'medium',
     timeZone: 'UTC',
@@ -77,8 +82,39 @@ const mealLabels: Record<string, string> = {
     'fifth-meal': 'Vijfde maaltijd',
 };
 
+function unitLabel(unit: string) {
+    return scaledUnits[unit] ?? unit;
+}
+
 function quantity(value: number | null, unit: string) {
-    return value === null ? 'Onbekend' : number.format(value) + ' ' + unit;
+    if (value === null) return 'Onbekend';
+    return scaledUnits[unit]
+        ? preciseNumber.format(value / 1000) + ' ' + unitLabel(unit)
+        : number.format(value) + ' ' + unit;
+}
+
+function editAmount(
+    value: number | null | undefined,
+    unit: string,
+    fallback: string,
+) {
+    if (value == null) return fallback;
+    const scaled = !!scaledUnits[unit];
+    return (scaled ? value / 1000 : value)
+        .toFixed(scaled ? 7 : 4)
+        .replace(/0+$/, '')
+        .replace(/\.$/, '');
+}
+
+function storedAmount(value: string, unit: string) {
+    const decimal = value.replace(',', '.');
+    if (!scaledUnits[unit]) return decimal;
+
+    // Shift the decimal point in text to keep stored gram and milliliter amounts exact.
+    const [whole, fraction = ''] = decimal.split('.');
+    const digits = fraction.padEnd(3, '0');
+    const base = (whole + digits.slice(0, 3)).replace(/^0+(?=\d)/, '');
+    return digits.length > 3 ? base + '.' + digits.slice(3) : base;
 }
 
 function draftFor(
@@ -86,6 +122,7 @@ function draftFor(
     item?: Standard | Article | Ingredient,
 ): Draft {
     const amounts = item && 'stock' in item ? item : undefined;
+    const unit = item?.unit ?? 'stuks';
     return {
         kind,
         id: item?.id ?? crypto.randomUUID(),
@@ -93,23 +130,25 @@ function draftFor(
         version: item?.version ?? 0,
         standard: amounts?.standard ?? null,
         name: item?.name ?? '',
-        unit: item?.unit ?? 'stuks',
-        needed: item?.needed?.toString() ?? '1',
-        stock: amounts?.stock.toString() ?? '0',
-        pack: amounts?.pack.toString() ?? '1',
-        buy: amounts?.buy?.toString() ?? '',
-        bought: amounts?.bought.toString() ?? '0',
+        unit,
+        needed: editAmount(item?.needed, unit, '1'),
+        stock: editAmount(amounts?.stock, unit, '0'),
+        pack: editAmount(amounts?.pack ?? 1, unit, '1'),
+        buy: editAmount(amounts?.buy, unit, ''),
+        bought: editAmount(amounts?.bought, unit, '0'),
     };
 }
 
 function QuantityField({
     value,
     label,
+    unit,
     onChange,
     optional = false,
 }: {
     value: string;
     label: string;
+    unit: string;
     onChange: (value: string) => void;
     optional?: boolean;
 }) {
@@ -118,7 +157,11 @@ function QuantityField({
             {label}
             <Input
                 inputMode="decimal"
-                pattern="[0-9]{1,12}([.,][0-9]{1,4})?"
+                pattern={
+                    scaledUnits[unit]
+                        ? '[0-9]{1,9}([.,][0-9]{1,7})?'
+                        : '[0-9]{1,12}([.,][0-9]{1,4})?'
+                }
                 required={!optional}
                 value={value}
                 onChange={(event) => onChange(event.target.value)}
@@ -268,14 +311,13 @@ function PurchaseTable({
 
 export default function Purchases(props: Props) {
     const { organisation, project, units, archived, standards } = props;
-    const projectMode = props.project !== null;
-    const canManage = props.project === null || props.canManage;
-    const projectRoot = project
-        ? kitchen(organisation.id) + '/projects/' + project.id
-        : '';
-    const base = projectMode
-        ? projectRoot + '/purchases'
-        : kitchen(organisation.id) + '/configuration/purchase-standards';
+    const projectMode = props.mode === 'list';
+    const canManage = props.mode === 'standards' || props.canManage;
+    const choices =
+        props.mode === 'standards' ? props.legacyStandards : standards;
+    const projectRoot = kitchen(organisation.id) + '/projects/' + project.id;
+    const base =
+        projectRoot + (projectMode ? '/purchases' : '/purchases/standards');
     const title = projectMode ? 'Aankooplijst' : 'Standaardaankopen';
     const [draft, setDraft] = useState<Draft | null>(null);
     const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(
@@ -321,7 +363,8 @@ export default function Purchases(props: Props) {
     function save(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         if (!draft) return;
-        const decimal = (key: AmountField) => draft[key].replace(',', '.');
+        const decimal = (key: AmountField) =>
+            storedAmount(draft[key], draft.unit);
         const amounts = {
             stock: decimal('stock'),
             pack: decimal('pack'),
@@ -341,7 +384,7 @@ export default function Purchases(props: Props) {
                 { ...amounts, version: draft.version },
             );
         } else if (draft.kind === 'standard') {
-            run(base + '/' + draft.id, 'PUT', item);
+            run(base + '/' + (draft.standard ?? draft.id), 'PUT', item);
         } else {
             run(base + '/items/' + (draft.standard ?? draft.id), 'PUT', {
                 ...item,
@@ -421,14 +464,20 @@ export default function Purchases(props: Props) {
 
     function pickStandard(id: string) {
         if (!draft) return;
-        const standard = standards.find((entry) => entry.id === id);
+        const standard = choices.find((entry) => entry.id === id);
+        const unit = standard?.unit ?? 'stuks';
         setDraft({
             ...draft,
             standard: standard?.id ?? null,
             name: standard?.name ?? '',
-            unit: standard?.unit ?? 'stuks',
-            needed: standard?.needed.toString() ?? '1',
-            pack: '1',
+            unit,
+            needed: editAmount(standard?.needed, unit, '1'),
+            ...(!draft.version && {
+                stock: '0',
+                pack: editAmount(1, unit, '1'),
+                buy: '',
+                bought: '0',
+            }),
         });
     }
 
@@ -440,10 +489,10 @@ export default function Purchases(props: Props) {
             description={
                 projectMode
                     ? 'Bekijk wat het menu vraagt, voeg projectaankopen toe en hou voorraad en aankopen bij.'
-                    : 'Beheer de herbruikbare artikelen die organisatoren aan hun project kunnen toevoegen.'
+                    : 'Beheer de standaardartikelen die je aan de aankooplijst van dit project kunt toevoegen.'
             }
         >
-            {project && <p className="font-medium">{project.name}</p>}
+            <p className="font-medium">{project.name}</p>
             {!draft && !pendingDelete && <Feedback text={error} />}
             {!blocked && (
                 <>
@@ -475,7 +524,7 @@ export default function Purchases(props: Props) {
                             </Link>
                         </Button>
                     </div>
-                    {props.project !== null ? (
+                    {props.mode === 'list' ? (
                         <>
                             {!archived && (
                                 <section
@@ -584,11 +633,13 @@ export default function Purchases(props: Props) {
                             </DialogDescription>
                         )}
                         <form className="grid gap-4" onSubmit={save}>
-                            {draft.kind === 'project' &&
+                            {draft.kind !== 'menu' &&
                                 draft.version === 0 &&
-                                standards.length > 0 && (
+                                choices.length > 0 && (
                                     <label className="grid gap-1">
-                                        Standaardartikel gebruiken
+                                        {draft.kind === 'project'
+                                            ? 'Standaardartikel gebruiken'
+                                            : 'Oud standaardartikel kopiëren'}
                                         <select
                                             className={selectClass}
                                             value={draft.standard ?? ''}
@@ -597,9 +648,11 @@ export default function Purchases(props: Props) {
                                             }
                                         >
                                             <option value="">
-                                                Los artikel
+                                                {draft.kind === 'project'
+                                                    ? 'Los artikel'
+                                                    : 'Nieuw standaardartikel'}
                                             </option>
-                                            {standards.map((entry) => (
+                                            {choices.map((entry) => (
                                                 <option
                                                     value={entry.id}
                                                     key={entry.id}
@@ -623,6 +676,7 @@ export default function Purchases(props: Props) {
                                             maxLength={120}
                                             value={draft.name}
                                             readOnly={
+                                                draft.kind === 'project' &&
                                                 !!draft.standard &&
                                                 draft.version === 0
                                             }
@@ -637,6 +691,7 @@ export default function Purchases(props: Props) {
                                     <div className="grid gap-3 sm:grid-cols-2">
                                         <QuantityField
                                             label="Nodig"
+                                            unit={draft.unit}
                                             value={draft.needed}
                                             onChange={(needed) =>
                                                 setDraft({ ...draft, needed })
@@ -660,11 +715,28 @@ export default function Purchases(props: Props) {
                                                     })
                                                 }
                                             >
-                                                {units.map((unit) => (
-                                                    <option key={unit}>
-                                                        {unit}
-                                                    </option>
-                                                ))}
+                                                {units
+                                                    .filter(
+                                                        (unit) =>
+                                                            unit ===
+                                                                draft.unit ||
+                                                            (!scaledUnits[
+                                                                unit
+                                                            ] &&
+                                                                unit !==
+                                                                    scaledUnits[
+                                                                        draft
+                                                                            .unit
+                                                                    ]),
+                                                    )
+                                                    .map((unit) => (
+                                                        <option
+                                                            key={unit}
+                                                            value={unit}
+                                                        >
+                                                            {unitLabel(unit)}
+                                                        </option>
+                                                    ))}
                                             </select>
                                         </label>
                                     </div>
@@ -673,7 +745,12 @@ export default function Purchases(props: Props) {
                             {draft.kind !== 'standard' && (
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <QuantityField
-                                        label={'Voorraad (' + draft.unit + ')'}
+                                        label={
+                                            'Voorraad (' +
+                                            unitLabel(draft.unit) +
+                                            ')'
+                                        }
+                                        unit={draft.unit}
                                         value={draft.stock}
                                         onChange={(stock) =>
                                             setDraft({ ...draft, stock })
@@ -682,16 +759,22 @@ export default function Purchases(props: Props) {
                                     <QuantityField
                                         label={
                                             'Verpakkingsgrootte (' +
-                                            draft.unit +
+                                            unitLabel(draft.unit) +
                                             ')'
                                         }
+                                        unit={draft.unit}
                                         value={draft.pack}
                                         onChange={(pack) =>
                                             setDraft({ ...draft, pack })
                                         }
                                     />
                                     <QuantityField
-                                        label={'Te kopen (' + draft.unit + ')'}
+                                        label={
+                                            'Te kopen (' +
+                                            unitLabel(draft.unit) +
+                                            ')'
+                                        }
+                                        unit={draft.unit}
                                         value={draft.buy}
                                         optional
                                         onChange={(buy) =>
@@ -699,7 +782,12 @@ export default function Purchases(props: Props) {
                                         }
                                     />
                                     <QuantityField
-                                        label={'Gekocht (' + draft.unit + ')'}
+                                        label={
+                                            'Gekocht (' +
+                                            unitLabel(draft.unit) +
+                                            ')'
+                                        }
+                                        unit={draft.unit}
                                         value={draft.bought}
                                         onChange={(bought) =>
                                             setDraft({ ...draft, bought })

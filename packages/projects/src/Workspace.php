@@ -73,7 +73,7 @@ final class Workspace implements ProjectWorkspace
         $projectParameters = $project === null ? $parameters : $parameters + ['project' => $project->id];
         $home = $project === null || $project->archived ? $index : route('project-workspace.show', $projectParameters, false);
         $configuration = [];
-        $reports = [];
+        $groups = array_fill_keys([...array_keys($app->menuGroups), 'reports'], []);
         $links = [];
         $destinations = $project === null || $project->archived ? [] : $this->destinations($context, $app, $project->id, $route);
         if ($project === null || $destinations !== []) {
@@ -81,8 +81,8 @@ final class Workspace implements ProjectWorkspace
                 in_array($route, ['project-workspace.index', 'project-workspace.show'], true));
         }
         foreach ($destinations as $link) {
-            if ($link['group'] === 'reports') {
-                $reports[] = $link;
+            if (array_key_exists($link['group'], $groups)) {
+                $groups[$link['group']][] = $link;
             } else {
                 $links[] = $link;
             }
@@ -96,9 +96,23 @@ final class Workspace implements ProjectWorkspace
             $configuration[] = $this->link('Rollen beheren', $rolesUrl);
         }
         foreach ($app->settings as $name => $setting) {
-            if (Route::has($name) && $this->authorization->allows($context, $app->id, $setting['action'])) {
-                $configuration[] = $this->link($setting['label'], route($name, ['organisation' => $context->organisationId], false), $route === $name);
+            if (! Route::has($name) || ! $this->authorization->allows($context, $app->id, $setting['action'])) {
+                continue;
             }
+            $settingParameters = ['organisation' => $context->organisationId];
+            $group = $setting['group'] ?? null;
+            if ($group !== null && array_key_exists($group, $groups)) {
+                if ($project !== null && ! $project->archived) {
+                    $settingParameters['project'] = $project->id;
+                }
+                $groups[$group][] = $this->link($setting['label'], route($name, $settingParameters, false), $route === $name);
+            } else {
+                $configuration[] = $this->link($setting['label'], route($name, $settingParameters, false), $route === $name);
+            }
+        }
+        $sections = [];
+        foreach ($app->menuGroups + ['reports' => 'Rapporten'] as $group => $label) {
+            $sections[] = ['label' => $label, 'items' => $groups[$group]];
         }
         $switches = [];
         if ($project !== null) {
@@ -108,7 +122,8 @@ final class Workspace implements ProjectWorkspace
         }
 
         return [
-            'name' => $app->name, 'links' => $links, 'configuration' => $configuration, 'reports' => $reports,
+            'name' => $app->name, 'links' => $links, 'configuration' => $configuration, 'reports' => $groups['reports'],
+            ...($app->menuGroups === [] ? [] : ['sections' => $sections]),
             ...$this->selection($context, $project, $switches, $index),
         ];
     }
@@ -170,7 +185,7 @@ final class Workspace implements ProjectWorkspace
         ], false);
     }
 
-    /** @return list<array{label:string,href:string,current:bool,group:'work'|'reports'}> */
+    /** @return list<array{label:string,href:string,current:bool,group:string}> */
     private function destinations(ExecutionContext $context, ProjectApp $app, string $project, string $currentRoute): array
     {
         try {
@@ -213,7 +228,7 @@ final class Workspace implements ProjectWorkspace
         return array_all($actions, fn (string $action): bool => $this->allowedProject($context, $app, $project->id, $action) !== null);
     }
 
-    /** @return array<string,array{label:string,action:string,group:'work'|'reports',requires?:list<string>}> */
+    /** @return array<string,array{label:string,action:string,group:string,requires?:list<string>}> */
     private function routes(ProjectApp $app): array
     {
         return array_filter($app->destinations, static function (string $name): bool {

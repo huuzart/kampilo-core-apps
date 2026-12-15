@@ -82,6 +82,12 @@ test('the app toolbar opens anchored menus in a separate layer and keeps the per
     const menu = {
         name: 'Proviand', links: [link('Overzicht', '/organisations/example/kitchen')],
         configuration: [link('Rollen & rechten', config)], reports: [link('Aantallen per maaltijd', href, true)],
+        sections: [
+            { label: 'Planning', items: [link('Eters', '/day'), link('Menu', '/menu'), link('Recepten', '/recipes?project=summer')] },
+            { label: 'Aankopen', items: [link('Aankooplijst', '/purchases'), link('Standaardaankopen', '/purchases/standards')] },
+            { label: 'Rapportages', items: [link('Aantallen per maaltijd', href, true)] },
+            { label: 'Onbeschikbaar', items: [] },
+        ],
         project: { id: 'summer', name: 'Zomerkamp' },
         switches: [link('Kookdag', switchTarget)],
         projectIndex: '/organisations/example/kitchen/projects',
@@ -90,8 +96,8 @@ test('the app toolbar opens anchored menus in a separate layer and keeps the per
     await act(async () => root.render(React.createElement(AppWorkspaceMenu, { menu })));
 
     const triggers = Array.from(toolbar.querySelectorAll('button'));
-    assert.deepEqual(triggers.map((button) => button.textContent), ['Configuratie', 'Rapporten', 'Project wisselen']);
-    const [configuration, reports, projects] = triggers;
+    assert.deepEqual(triggers.map((button) => button.textContent), ['Planning', 'Aankopen', 'Rapportages', 'Configuratie', 'Project wisselen']);
+    const [planning, purchases, reports, configuration, projects] = triggers;
     const openMenu = () => document.querySelector('[role="menu"]');
     const press = async (target, key) => act(async () => {
         target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key }));
@@ -102,6 +108,12 @@ test('the app toolbar opens anchored menus in a separate layer and keeps the per
     assert.equal(toolbar.querySelector('strong').textContent, 'Zomerkamp');
     assert.ok(toolbar.querySelector('nav[aria-label="Apps in dit project"] a'));
 
+    await press(planning, 'ArrowDown');
+    assert.deepEqual([...openMenu().querySelectorAll('a')].map((item) => item.textContent), ['Eters', 'Menu', 'Recepten']);
+    await press(openMenu(), 'Escape');
+    await press(purchases, 'ArrowDown');
+    assert.deepEqual([...openMenu().querySelectorAll('a')].map((item) => item.textContent), ['Aankooplijst', 'Standaardaankopen']);
+    await press(openMenu(), 'Escape');
     await press(reports, 'ArrowDown');
     assert.equal(reports.getAttribute('aria-expanded'), 'true');
     assert.ok(openMenu());

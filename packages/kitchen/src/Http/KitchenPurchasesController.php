@@ -28,7 +28,7 @@ final class KitchenPurchasesController
         $this->access->project($context, $project, KitchenAccess::TOTALS);
         $archived = $this->archived($request);
         $canManage = $this->access->permitsProject($context, $ref, KitchenAccess::PURCHASES);
-        $data = ['project' => ['id' => $ref->id, 'name' => $ref->name], 'archived' => $archived, 'canManage' => $canManage,
+        $data = ['project' => ['id' => $ref->id, 'name' => $ref->name], 'mode' => 'list', 'archived' => $archived, 'canManage' => $canManage,
             'units' => Cookbook::UNITS] + $this->purchases->listing($context, $ref, $archived, $canManage);
         if ($request->routeIs('kitchen.api.*') || $request->expectsJson()) {
             return response()->json($data, 200, ['Cache-Control' => 'private, no-store']);
@@ -40,27 +40,28 @@ final class KitchenPurchasesController
         ])->toResponse($request);
     }
 
-    public function standards(Request $request): Response
+    public function standards(Request $request, string $organisation, string $project): Response
     {
         $context = $this->context($request);
-        $this->access->organisation($context, KitchenAccess::PURCHASE_STANDARDS);
+        $ref = $this->purchases->manageProject($context, $project);
         $archived = $this->archived($request);
-        $data = ['project' => null, 'archived' => $archived, 'units' => Cookbook::UNITS,
-            'standards' => $this->purchases->standards($context, $archived)];
+        $data = ['project' => ['id' => $ref->id, 'name' => $ref->name], 'mode' => 'standards', 'archived' => $archived, 'units' => Cookbook::UNITS,
+            'standards' => $this->purchases->standards($context, $project, $archived),
+            'legacyStandards' => $archived ? [] : $this->purchases->legacyStandards($context, $project)];
         if ($request->routeIs('kitchen.api.*') || $request->expectsJson()) {
             return response()->json($data, 200, ['Cache-Control' => 'private, no-store']);
         }
 
         return Inertia::render('kitchen/purchases', $data + [
             'organisation' => $request->attributes->get('kampilo.organisation'),
-            'appWorkspace' => $this->workspace->menu($context, KitchenAccess::APP, null, 'kitchen.web.purchases.standards.index'),
+            'appWorkspace' => $this->workspace->menu($context, KitchenAccess::APP, $ref, 'kitchen.web.purchases.standards.index'),
         ])->toResponse($request);
     }
 
-    public function saveStandard(Request $request, string $organisation, string $item): Response
+    public function saveStandard(Request $request, string $organisation, string $project, string $item): Response
     {
         $input = $this->item($request, true);
-        $this->purchases->saveStandard($this->context($request), $item, [
+        $this->purchases->saveStandard($this->context($request), $project, $item, [
             'name' => (string) $input['name'], 'unit' => $input['unit'], 'needed' => $input['needed'],
         ], $input['version']);
 
@@ -87,15 +88,15 @@ final class KitchenPurchasesController
         return $this->changeState($request, $project, $item);
     }
 
-    public function standardState(Request $request, string $organisation, string $item): Response
+    public function standardState(Request $request, string $organisation, string $project, string $item): Response
     {
-        return $this->changeState($request, null, $item);
+        return $this->changeState($request, $project, $item, true);
     }
 
-    private function changeState(Request $request, ?string $project, string $item): Response
+    private function changeState(Request $request, string $project, string $item, bool $standard = false): Response
     {
         $action = $request->validate(['action' => ['required', 'in:'.implode(',', PurchaseList::STATES)]])['action'];
-        $this->purchases->changeState($this->context($request), $project, $item, $action, $this->version($request, 1));
+        $this->purchases->changeState($this->context($request), $project, $item, $action, $this->version($request, 1), $standard);
 
         return response()->noContent();
     }
