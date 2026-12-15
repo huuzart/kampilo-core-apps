@@ -36,6 +36,8 @@ final class KitchenServiceProvider extends ServiceProvider
             KitchenAccess::EDIT => 'Persoonlijke voedingsnoden in een project wijzigen',
             KitchenAccess::REPORT_NAMES => 'Rapport met namen openen',
             ...RosterPermissions::LABELS,
+            KitchenAccess::PURCHASES => 'Aankopen van het project beheren',
+            KitchenAccess::PURCHASE_STANDARDS => 'Standaardaankopen van de vereniging beheren',
             KitchenAccess::CONTACT_READ => 'Voedingsnoden op de contactfiche lezen',
             KitchenAccess::CONTACT_WRITE => 'Voedingsnoden op de contactfiche wijzigen',
             KitchenAccess::SUBSTANCES => 'Basislijst allergenen en stoffen beheren',
@@ -54,6 +56,7 @@ final class KitchenServiceProvider extends ServiceProvider
             'roster-editor' => ['Keukenlijstbeheerder', [KitchenAccess::TOTALS, KitchenAccess::PEOPLE, KitchenAccess::ROSTER, KitchenAccess::ATTENDANCE]],
             'menu-reader' => ['Menu en keukenblad lezen', [KitchenAccess::TOTALS, KitchenAccess::MENU]],
             'menu-planner' => ['Maaltijden plannen', [KitchenAccess::TOTALS, KitchenAccess::MENU, KitchenAccess::PLAN]],
+            'shopper' => ['Aankopen beheren', [KitchenAccess::TOTALS, KitchenAccess::MENU, KitchenAccess::PURCHASES]],
         ];
         $apps->register(new ProjectApp(
             KitchenAccess::APP, 'kitchen', 'Proviand', KitchenAccess::OPEN, KitchenAccess::ROLES, KitchenAccess::DELEGATE, KitchenAccess::ARCHIVE,
@@ -62,6 +65,7 @@ final class KitchenServiceProvider extends ServiceProvider
             [
                 'kitchen.web.day.index' => ['label' => 'Eters', 'action' => KitchenAccess::TOTALS, 'group' => 'work'],
                 'kitchen.web.menu.index' => ['label' => 'Menu', 'action' => KitchenAccess::MENU, 'group' => 'work', 'requires' => [KitchenAccess::TOTALS]],
+                'kitchen.web.purchases.index' => ['label' => 'Aankooplijst', 'action' => KitchenAccess::MENU, 'group' => 'work', 'requires' => [KitchenAccess::TOTALS]],
                 'kitchen.web.reports.servings' => ['label' => 'Aantallen per maaltijd', 'action' => KitchenAccess::TOTALS, 'group' => 'reports'],
                 'kitchen.web.reports.dietary-needs' => ['label' => 'Voedingsnoden met namen', 'action' => KitchenAccess::REPORT_NAMES, 'group' => 'reports',
                     'requires' => [KitchenAccess::TOTALS, KitchenAccess::PEOPLE, KitchenAccess::NAMES]],
@@ -70,6 +74,7 @@ final class KitchenServiceProvider extends ServiceProvider
                 'kitchen.web.substances.index' => ['label' => 'Allergenen en stoffen', 'action' => KitchenAccess::SUBSTANCES],
                 'kitchen.web.retention.index' => ['label' => 'Bewaartermijn', 'action' => KitchenAccess::RETENTION],
                 'kitchen.web.recipes.index' => ['label' => 'Recepten', 'action' => KitchenAccess::RECIPES],
+                'kitchen.web.purchases.standards.index' => ['label' => 'Standaardaankopen', 'action' => KitchenAccess::PURCHASE_STANDARDS],
             ],
         ));
         $extensions->register(KitchenAccess::APP, 'kampilo.kitchen.contacts.diet', $this->app->make(ContactDietPanel::class));

@@ -14,7 +14,7 @@ import {
     richTextToPlainText,
     type RichTextValue,
 } from '@kampilo/ui';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { selectClass } from './diet-fields';
 import { kitchenRequest, KitchenRequestError } from './kitchen-request';
 import { Feedback, kitchen, KitchenScreen, type Organisation } from './shared';
@@ -38,7 +38,9 @@ const photoTypes = ['image/jpeg', 'image/png', 'image/webp'];
 const photoLimit = 2 * 1024 * 1024;
 const recipeTabs = [
     { id: 'recipe', label: 'Recept' },
-    { id: 'supplies', label: 'Ingrediënten & materiaal' },
+    { id: 'preparation', label: 'Bereiding' },
+    { id: 'ingredients', label: 'Ingrediënten' },
+    { id: 'equipment', label: 'Materiaal' },
 ] as const;
 type RecipeTab = (typeof recipeTabs)[number]['id'];
 
@@ -82,7 +84,6 @@ export default function Recipes({
     const [preparationValid, setPreparationValid] = useState(true);
     const [activeTab, setActiveTab] = useState<RecipeTab>('recipe');
     const tabId = useId();
-    const otherTab = activeTab === 'recipe' ? 'supplies' : 'recipe';
     const invalidField = useRef<HTMLInputElement | HTMLSelectElement | null>(
         null,
     );
@@ -104,6 +105,35 @@ export default function Recipes({
         field?.focus();
         field?.reportValidity();
     }, [activeTab]);
+
+    function navigateTabs(
+        event: KeyboardEvent<HTMLButtonElement>,
+        index: number,
+    ) {
+        const count = recipeTabs.length;
+        let nextIndex: number;
+        switch (event.key) {
+            case 'Home':
+                nextIndex = 0;
+                break;
+            case 'End':
+                nextIndex = count - 1;
+                break;
+            case 'ArrowLeft':
+                nextIndex = (index + count - 1) % count;
+                break;
+            case 'ArrowRight':
+                nextIndex = (index + 1) % count;
+                break;
+            default:
+                return;
+        }
+        event.preventDefault();
+        const next = recipeTabs[nextIndex].id;
+        setActiveTab(next);
+        document.getElementById(tabId + '-' + next)?.focus();
+    }
+
     const close = () => {
         setDraft(null);
         setPhoto(undefined);
@@ -239,7 +269,7 @@ export default function Recipes({
                                 </DialogTitle>
                                 <DialogDescription>
                                     {draft.version
-                                        ? 'Bewaren maakt een nieuwe versie. Geplande gerechten behouden hun gekozen versie.'
+                                        ? 'Bewaren maakt een nieuwe versie die geplande gerechten automatisch gebruiken.'
                                         : 'Dit basisrecept is beschikbaar in alle projecten van de vereniging.'}
                                 </DialogDescription>
                                 <Feedback text={error} />
@@ -247,18 +277,22 @@ export default function Recipes({
                                     className="grid gap-4"
                                     onInvalid={(event) => {
                                         const field = event.target;
-                                        if (
-                                            !(field instanceof HTMLElement) ||
-                                            !field.closest(
-                                                '[role="tabpanel"][hidden]',
-                                            )
-                                        ) {
-                                            return;
-                                        }
+                                        const panel =
+                                            field instanceof HTMLElement
+                                                ? field.closest<HTMLElement>(
+                                                      '[data-recipe-tab][hidden]',
+                                                  )
+                                                : null;
+                                        const tab = recipeTabs.find(
+                                            ({ id }) =>
+                                                id === panel?.dataset.recipeTab,
+                                        );
+                                        if (!tab) return;
                                         event.preventDefault();
                                         const firstInvalid = Array.from(
                                             event.currentTarget.querySelectorAll<
-                                                HTMLInputElement | HTMLSelectElement
+                                                | HTMLInputElement
+                                                | HTMLSelectElement
                                             >('input, select'),
                                         ).find(
                                             (control) =>
@@ -267,7 +301,7 @@ export default function Recipes({
                                         );
                                         if (firstInvalid === field) {
                                             invalidField.current = firstInvalid;
-                                            setActiveTab(otherTab);
+                                            setActiveTab(tab.id);
                                         }
                                     }}
                                     onSubmit={(event) => {
@@ -282,7 +316,7 @@ export default function Recipes({
                                             Array.from(preparation).length >
                                                 10000
                                         ) {
-                                            setActiveTab('recipe');
+                                            setActiveTab('preparation');
                                             setError(
                                                 'Vul de bereiding in met maximaal 10.000 tekens.',
                                             );
@@ -335,59 +369,47 @@ export default function Recipes({
                                     <div
                                         role="tablist"
                                         aria-label="Onderdelen van het recept"
-                                        className="flex flex-wrap gap-2 border-b pb-3"
+                                        className="flex gap-0.5 overflow-x-auto border-b"
                                     >
-                                        {recipeTabs.map(({ id, label }) => (
-                                            <Button
-                                                key={id}
-                                                type="button"
-                                                role="tab"
-                                                id={tabId + '-' + id}
-                                                aria-controls={
-                                                    tabId + '-panel-' + id
-                                                }
-                                                aria-selected={activeTab === id}
-                                                tabIndex={activeTab === id ? 0 : -1}
-                                                variant={
-                                                    activeTab === id
-                                                        ? 'default'
-                                                        : 'outline'
-                                                }
-                                                onClick={() => setActiveTab(id)}
-                                                onKeyDown={(event) => {
-                                                    const { key } = event;
-                                                    let next: RecipeTab;
-                                                    switch (key) {
-                                                        case 'Home':
-                                                            next = 'recipe';
-                                                            break;
-                                                        case 'End':
-                                                            next = 'supplies';
-                                                            break;
-                                                        case 'ArrowLeft':
-                                                        case 'ArrowRight':
-                                                            next = otherTab;
-                                                            break;
-                                                        default:
-                                                            return;
+                                        {recipeTabs.map(
+                                            ({ id, label }, index) => (
+                                                <button
+                                                    key={id}
+                                                    type="button"
+                                                    role="tab"
+                                                    id={tabId + '-' + id}
+                                                    aria-controls={
+                                                        tabId + '-panel-' + id
                                                     }
-                                                    event.preventDefault();
-                                                    setActiveTab(next);
-                                                    document
-                                                        .getElementById(
-                                                            tabId + '-' + next,
+                                                    aria-selected={
+                                                        activeTab === id
+                                                    }
+                                                    tabIndex={
+                                                        activeTab === id
+                                                            ? 0
+                                                            : -1
+                                                    }
+                                                    className="text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-ring aria-selected:border-primary aria-selected:bg-accent aria-selected:text-primary-text min-h-11 shrink-0 rounded-t-md border-b-2 border-transparent px-1.5 text-xs font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 sm:px-4 sm:text-sm"
+                                                    onClick={() =>
+                                                        setActiveTab(id)
+                                                    }
+                                                    onKeyDown={(event) =>
+                                                        navigateTabs(
+                                                            event,
+                                                            index,
                                                         )
-                                                        ?.focus();
-                                                }}
-                                            >
-                                                {label}
-                                            </Button>
-                                        ))}
+                                                    }
+                                                >
+                                                    {label}
+                                                </button>
+                                            ),
+                                        )}
                                     </div>
                                     <section
                                         role="tabpanel"
                                         id={tabId + '-panel-recipe'}
                                         aria-labelledby={tabId + '-recipe'}
+                                        data-recipe-tab="recipe"
                                         hidden={activeTab !== 'recipe'}
                                         className={
                                             activeTab === 'recipe'
@@ -530,6 +552,19 @@ export default function Recipes({
                                                 }
                                             />
                                         </label>
+                                    </section>
+                                    <section
+                                        role="tabpanel"
+                                        id={tabId + '-panel-preparation'}
+                                        aria-labelledby={tabId + '-preparation'}
+                                        data-recipe-tab="preparation"
+                                        hidden={activeTab !== 'preparation'}
+                                        className={
+                                            activeTab === 'preparation'
+                                                ? 'grid gap-4'
+                                                : 'hidden'
+                                        }
+                                    >
                                         <MultilineField
                                             key={draft.id + ':' + draft.version}
                                             richText="standard"
@@ -551,17 +586,18 @@ export default function Recipes({
                                     </section>
                                     <section
                                         role="tabpanel"
-                                        id={tabId + '-panel-supplies'}
-                                        aria-labelledby={tabId + '-supplies'}
-                                        hidden={activeTab !== 'supplies'}
+                                        id={tabId + '-panel-ingredients'}
+                                        aria-labelledby={tabId + '-ingredients'}
+                                        data-recipe-tab="ingredients"
+                                        hidden={activeTab !== 'ingredients'}
                                         className={
-                                            activeTab === 'supplies'
+                                            activeTab === 'ingredients'
                                                 ? 'grid gap-4'
                                                 : 'hidden'
                                         }
                                     >
                                         <fieldset className="grid gap-3">
-                                            <legend className="font-semibold">
+                                            <legend className="sr-only">
                                                 Ingrediënten
                                             </legend>
                                             {draft.ingredients.map((item) => {
@@ -692,8 +728,21 @@ export default function Recipes({
                                                 Ingrediënt toevoegen
                                             </Button>
                                         </fieldset>
+                                    </section>
+                                    <section
+                                        role="tabpanel"
+                                        id={tabId + '-panel-equipment'}
+                                        aria-labelledby={tabId + '-equipment'}
+                                        data-recipe-tab="equipment"
+                                        hidden={activeTab !== 'equipment'}
+                                        className={
+                                            activeTab === 'equipment'
+                                                ? 'grid gap-4'
+                                                : 'hidden'
+                                        }
+                                    >
                                         <fieldset className="grid gap-3">
-                                            <legend className="font-semibold">
+                                            <legend className="sr-only">
                                                 Materiaal
                                             </legend>
                                             {draft.equipment.map((item, index) => {
@@ -817,7 +866,12 @@ export default function Recipes({
                                             Annuleren
                                         </Button>
                                         <Button
-                                            disabled={busy || !preparationValid}
+                                            disabled={busy}
+                                            onClick={(event) => {
+                                                if (preparationValid) return;
+                                                event.preventDefault();
+                                                setActiveTab('preparation');
+                                            }}
                                         >
                                             Bewaren
                                         </Button>

@@ -72,7 +72,6 @@ type Sheet = {
 type Draft = Moment & {
     id: string;
     recipe: string;
-    recipeVersion: number;
     fixed: number | null;
     group: Group | null;
     course: Course | null;
@@ -606,7 +605,6 @@ function KitchenMenu(props: Props) {
             ...moment,
             id: dish?.id ?? crypto.randomUUID(),
             recipe: dish?.recipeId ?? '',
-            recipeVersion: dish?.recipeVersion ?? 0,
             fixed: dish?.fixed ?? null,
             group: dish?.group ?? null,
             course: dish?.course ?? null,
@@ -1106,6 +1104,7 @@ function KitchenMenu(props: Props) {
                                     className="grid gap-3"
                                     onSubmit={(event) => {
                                         event.preventDefault();
+                                        if (!chosen || busy) return;
                                         setBusy(true);
                                         setError(null);
                                         void kitchenRequest(
@@ -1115,8 +1114,7 @@ function KitchenMenu(props: Props) {
                                                 date: draft.date,
                                                 time: draft.time,
                                                 recipe: draft.recipe,
-                                                recipeVersion:
-                                                    draft.recipeVersion,
+                                                recipeVersion: chosen.version,
                                                 fixed: draft.fixed,
                                                 group: draft.group,
                                                 course: draft.course,
@@ -1191,19 +1189,12 @@ function KitchenMenu(props: Props) {
                                             required
                                             className={selectClass}
                                             value={draft.recipe}
-                                            onChange={(event) => {
-                                                const choice = choices.find(
-                                                    (item) =>
-                                                        item.id ===
-                                                        event.target.value,
-                                                );
+                                            onChange={(event) =>
                                                 setDraft({
                                                     ...draft,
-                                                    recipe: choice?.id ?? '',
-                                                    recipeVersion:
-                                                        choice?.version ?? 0,
-                                                });
-                                            }}
+                                                    recipe: event.target.value,
+                                                })
+                                            }
                                         >
                                             <option value="">
                                                 Kies een recept
@@ -1239,29 +1230,6 @@ function KitchenMenu(props: Props) {
                                         <p>
                                             Er zijn nog geen recepten om te
                                             kiezen.
-                                        </p>
-                                    )}
-                                    {chosen && (
-                                        <p>
-                                            Receptversie {draft.recipeVersion}{' '}
-                                            {chosen.version !==
-                                                draft.recipeVersion && (
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    size="sm"
-                                                    onClick={() =>
-                                                        setDraft({
-                                                            ...draft,
-                                                            recipeVersion:
-                                                                chosen.version,
-                                                        })
-                                                    }
-                                                >
-                                                    Versie {chosen.version}{' '}
-                                                    overnemen
-                                                </Button>
-                                            )}
                                         </p>
                                     )}
                                     <label className="grid gap-1">
@@ -1371,7 +1339,7 @@ function KitchenMenu(props: Props) {
                                             Annuleren
                                         </Button>
                                         <Button
-                                            disabled={busy || !draft.recipe}
+                                            disabled={busy || !chosen}
                                         >
                                             Bewaren
                                         </Button>

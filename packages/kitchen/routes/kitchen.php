@@ -1,9 +1,11 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Kampilo\Kitchen\Cookbook;
 use Kampilo\Kitchen\Http\KitchenController;
 use Kampilo\Kitchen\Http\KitchenDayController;
 use Kampilo\Kitchen\Http\KitchenMenuController;
+use Kampilo\Kitchen\Http\KitchenPurchasesController;
 use Kampilo\Kitchen\Http\RetentionController;
 
 foreach (['web', 'api'] as $transport) {
@@ -29,6 +31,18 @@ foreach (['web', 'api'] as $transport) {
                 Route::get('/print', [KitchenMenuController::class, 'print'])->name('print');
                 Route::put('/dishes/{dish}', [KitchenMenuController::class, 'saveDish'])->whereUuid('dish')->name('dishes.save');
                 Route::delete('/dishes/{dish}', [KitchenMenuController::class, 'archiveDish'])->whereUuid('dish')->name('dishes.archive');
+            });
+            Route::prefix('/projects/{project}/purchases')->whereUuid('project')->name('purchases.')->group(function (): void {
+                Route::get('/', [KitchenPurchasesController::class, 'index'])->name('index');
+                Route::put('/items/{item}', [KitchenPurchasesController::class, 'saveItem'])->whereUuid('item')->name('items.save');
+                Route::patch('/items/{item}/state', [KitchenPurchasesController::class, 'projectState'])->whereUuid('item')->name('items.state');
+                Route::put('/ingredients/{ingredient}/{unit}', [KitchenPurchasesController::class, 'saveIngredient'])
+                    ->whereUuid('ingredient')->whereIn('unit', Cookbook::UNITS)->name('ingredients.save');
+            });
+            Route::prefix('/configuration/purchase-standards')->name('purchases.standards.')->group(function (): void {
+                Route::get('/', [KitchenPurchasesController::class, 'standards'])->name('index');
+                Route::put('/{item}', [KitchenPurchasesController::class, 'saveStandard'])->whereUuid('item')->name('save');
+                Route::patch('/{item}/state', [KitchenPurchasesController::class, 'standardState'])->whereUuid('item')->name('state');
             });
             Route::get('/recipes', [KitchenMenuController::class, 'recipes'])->name('recipes.index');
             Route::get('/recipes/{recipe}', [KitchenMenuController::class, 'recipe'])->whereUuid('recipe')->name('recipes.show');

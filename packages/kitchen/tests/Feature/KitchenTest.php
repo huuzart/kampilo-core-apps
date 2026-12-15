@@ -548,13 +548,21 @@ final class KitchenTest extends TestCase
         $this->grant('counter', 'group', $group, $secondId);
         $this->putJson($second.'/diners/count', ['ordinary' => 2, 'version' => 0], $admin)->assertNoContent();
         $this->getJson($second.'/menu'.$meal, $admin)->assertOk()->assertJsonPath('sheet.dishes.0.ingredients.0.quantity', 200);
-        $this->putJson($recipes.'/'.$recipeId, [...$recipe, 'version' => 1,
-            'ingredients' => [['name' => 'Rijst', 'amount' => '500', 'unit' => 'g']]], $admin)->assertOk()->assertJsonPath('version', 2);
-        $this->getJson($second.'/menu'.$meal, $admin)->assertOk()->assertJsonPath('sheet.dishes.0.recipeVersion', 1)
-            ->assertJsonPath('sheet.dishes.0.ingredients.0.quantity', 200);
-        $this->putJson($second.'/menu/dishes/'.$dish, [...$plan, 'recipeVersion' => 2, 'version' => 1], $admin)->assertNoContent();
-        $this->getJson($second.'/menu'.$meal, $admin)->assertOk()->assertJsonPath('sheet.dishes.0.ingredients.0.quantity', 250);
-        $this->getJson($menu.$meal, $admin)->assertOk()->assertJsonPath('sheet.dishes.0.ingredients.0.quantity', 3100);
+        $this->putJson($recipes.'/'.$recipeId, [...$recipe, 'version' => 1, 'name' => 'Kamprijst', 'baseServings' => 5,
+            'ingredients' => [['name' => 'Volkorenrijst', 'amount' => '750', 'unit' => 'g']],
+            'equipment' => [['name' => 'Kookpot', 'quantity' => 2]]], $admin)->assertOk()->assertJsonPath('version', 2);
+        $this->getJson($recipes.'/'.$recipeId.'?version=1', $admin)->assertOk()->assertJsonPath('recipe.name', 'Basisrijst')
+            ->assertJsonPath('recipe.ingredients.0.name', 'Rijst');
+        $this->getJson($second.'/menu'.$meal, $admin)->assertOk()->assertJsonPath('sheet.dishes.0.recipeVersion', 2)
+            ->assertJsonPath('sheet.dishes.0.name', 'Kamprijst')->assertJsonPath('sheet.dishes.0.portions', 2)
+            ->assertJsonPath('sheet.dishes.0.ingredients.0.quantity', 300);
+        $this->getJson($menu.$meal, $admin)->assertOk()->assertJsonPath('sheet.dishes.0.version', 1)
+            ->assertJsonPath('sheet.dishes.0.baseServings', 5)->assertJsonPath('sheet.dishes.0.portions', 31)
+            ->assertJsonPath('sheet.dishes.0.ingredients.0.name', 'Volkorenrijst')->assertJsonPath('sheet.dishes.0.ingredients.0.quantity', 4650)
+            ->assertJsonPath('sheet.dishes.0.equipment.0.name', 'Kookpot');
+        $this->getJson($menu.'?date='.$date.'&time=lunch', $admin)->assertOk()
+            ->assertJsonPath('sheet.dishes.0.recipeVersion', 2)->assertJsonPath('sheet.dishes.0.ingredients.0.quantity', 3600);
+        $this->putJson($second.'/menu/dishes/'.$dish, $plan, $admin)->assertNoContent();
         $noor = $this->person('Noor', $admin);
         $this->getJson($day.'/people/'.$noor, $admin)->assertOk()->assertJsonPath('person', null);
         $this->putJson($day.'/people/'.$noor, ['revision' => null, 'child' => true, 'mealChoice' => 'vegi', 'wishes' => ['vegetarian'],
@@ -563,7 +571,9 @@ final class KitchenTest extends TestCase
         $this->getJson($day.'/details'.$meal.'&category=needs', $admin)->assertOk()->assertJsonPath('people.0.name', 'Noor Voorbeeldkind')->assertJsonCount(1, 'people');
         $this->getJson($menu.'?view=full', $admin)->assertOk()->assertJsonPath('canNeedsDetail', true)
             ->assertJsonPath('days.0.moments.3.groups.ordinary', 31)->assertJsonPath('days.0.moments.3.groups.vegi', 0)
-            ->assertJsonPath('days.0.moments.3.groups.needs', 1)->assertJsonPath('days.0.moments.3.total', 32)->assertDontSee('Noor Voorbeeldkind');
+            ->assertJsonPath('days.0.moments.3.groups.needs', 1)->assertJsonPath('days.0.moments.3.total', 32)
+            ->assertJsonPath('days.0.moments.3.dishes.0.name', 'Kamprijst')->assertJsonPath('days.0.moments.3.dishes.0.recipeVersion', 2)
+            ->assertJsonPath('days.0.moments.3.dishes.0.baseServings', 5)->assertDontSee('Noor Voorbeeldkind');
         $this->getJson($menu.'/print?view=full', $admin)->assertOk()->assertJsonPath('canNeedsDetail', false);
         $roster = $this->getJson($day.'/roster?date='.$date, $admin)->assertOk()->assertJsonCount(32, 'people');
         $first = collect($roster->json('people'))->firstWhere('contactId', $people[0]);
@@ -578,7 +588,7 @@ final class KitchenTest extends TestCase
         $this->getJson($menu.$meal, $admin)->assertOk()->assertJsonCount(0, 'sheet.dishes');
     }
 
-    public function test_preparation_preserves_formatting_and_follows_the_planned_recipe_version(): void
+    public function test_preparation_preserves_formatting_and_follows_the_latest_recipe_version(): void
     {
         $admin = $this->adminToken();
         $recipeId = (string) Str::uuid7();
@@ -601,15 +611,101 @@ final class KitchenTest extends TestCase
         $this->getJson($recipe.'?version=2', $admin)->assertOk()->assertJsonPath('recipe.preparation', 'Kook de rijst.')
             ->assertJsonPath('recipe.preparationRichText.content.content.0.content.1.marks.0.type', 'bold')
             ->assertJsonPath('recipe.ingredients.0.unit', 'pot');
-        $this->getJson($menu.'/print'.$meal, $admin)->assertOk()->assertJsonPath('sheet.dishes.0.preparation', 'Kook rijst.')
-            ->assertJsonPath('sheet.dishes.0.preparationRichText', null);
-        $this->putJson($menu.'/dishes/'.$dish, array_replace($plan, ['recipeVersion' => 2, 'version' => 1]), $admin)->assertNoContent();
-        $this->getJson($menu.'/print'.$meal, $admin)->assertOk()->assertJsonPath('sheet.dishes.0.preparation', 'Kook de rijst.')
+        $this->getJson($menu.'/print'.$meal, $admin)->assertOk()->assertJsonPath('sheet.dishes.0.recipeVersion', 2)
+            ->assertJsonPath('sheet.dishes.0.version', 1)->assertJsonPath('sheet.dishes.0.preparation', 'Kook de rijst.')
             ->assertJsonPath('sheet.dishes.0.preparationRichText.content.content.0.content.1.marks.0.type', 'bold');
 
         $this->putJson($recipe, $input + ['version' => 2, 'preparation' => 'Kook de rijst.'], $admin)->assertOk()->assertJsonPath('version', 3);
         $this->getJson($recipe.'?version=3', $admin)->assertOk()
             ->assertJsonPath('recipe.preparationRichText.content.content.0.content.1.marks.0.type', 'bold');
+    }
+
+    public function test_purchases_combine_current_menu_requirements_and_keep_project_articles_and_buying_choices(): void
+    {
+        $group = $this->group($this->admin, [KitchenAccess::PURCHASE_STANDARDS]);
+        app(OrganisationProjectAppAccess::class)->set($this->ctx($this->admin), KitchenAccess::APP, 'group', $group, true, 0);
+        $this->grant('shopper', 'group', $group);
+        $buyer = $this->token($this->admin, [...$this->permissions, KitchenAccess::OPEN, KitchenAccess::TOTALS,
+            KitchenAccess::COUNTS, KitchenAccess::MENU, KitchenAccess::PLAN, KitchenAccess::PURCHASES, KitchenAccess::PURCHASE_STANDARDS], true);
+        $project = $this->api().'/projects/'.$this->project;
+        $list = $project.'/purchases';
+        $standards = $this->api().'/configuration/purchase-standards';
+        $amounts = ['stock' => '0', 'pack' => '1', 'buy' => null, 'bought' => '0'];
+        $this->getJson($list, $buyer)->assertOk()->assertJsonCount(0, 'items')->assertJsonCount(0, 'menuItems');
+        $napkins = (string) Str::uuid7();
+        $standard = ['name' => 'Servietten', 'unit' => 'stuks', 'needed' => '50', 'version' => 0];
+        $this->putJson($standards.'/'.$napkins, $standard, $buyer)->assertNoContent();
+        $this->getJson($list, $buyer)->assertOk()->assertJsonPath('standards.0.name', 'Servietten');
+        $napkinItem = $standard + $amounts + ['standard' => $napkins];
+        $this->putJson($list.'/items/'.$napkins, $napkinItem, $buyer)->assertNoContent();
+        $this->putJson($list.'/items/'.$napkins, $napkinItem, $buyer)->assertConflict();
+        $this->putJson($standards.'/'.$napkins, [...$standard, 'needed' => '80', 'version' => 1], $buyer)->assertNoContent();
+        $this->getJson($list, $buyer)->assertOk()->assertJsonCount(0, 'standards')->assertJsonPath('items.0.needed', 50);
+        $candles = (string) Str::uuid7();
+        $lighter = (string) Str::uuid7();
+        foreach ([$candles => ['Kaarsen', '6'], $lighter => ['Aansteker', '1']] as $id => [$name, $need]) {
+            $this->putJson($list.'/items/'.$id, ['name' => $name, 'unit' => 'stuks', 'needed' => $need, 'version' => 0] + $amounts, $buyer)
+                ->assertNoContent();
+        }
+        $this->getJson($list, $buyer)->assertOk()->assertJsonCount(3, 'items')->assertJsonCount(0, 'menuItems');
+
+        $viewerGroup = $this->group($this->viewer, []);
+        app(OrganisationProjectAppAccess::class)->set($this->ctx($this->admin), KitchenAccess::APP, 'group', $viewerGroup, true, 0);
+        $this->grant('menu-reader', 'group', $viewerGroup);
+        $reader = $this->token($this->viewer, [KitchenAccess::OPEN, KitchenAccess::TOTALS, KitchenAccess::MENU]);
+        $this->getJson($list, $reader)->assertOk()->assertJsonPath('canManage', false)->assertJsonCount(3, 'items');
+        $this->putJson($list.'/items/'.Str::uuid7(), $standard + $amounts, $reader)->assertForbidden();
+        $this->getJson($standards, $reader)->assertForbidden();
+
+        $date = '2027-07-12';
+        $this->putJson($project.'/diners/count', ['ordinary' => 4, 'version' => 0], $buyer)->assertNoContent();
+        $id = (string) Str::uuid7();
+        $recipeUrl = $this->api().'/recipes/'.$id;
+        $ingredients = [
+            ['name' => 'Rijst', 'amount' => '100', 'unit' => 'g'],
+            ['name' => 'Rijst', 'amount' => '0.1', 'unit' => 'kg'],
+            ['name' => 'Water', 'amount' => '1', 'unit' => 'l'],
+            ['name' => 'Appelmoes', 'amount' => '14.88', 'unit' => 'pot'],
+        ];
+        $recipe = ['name' => 'Basisrijst', 'preparation' => 'Kook de rijst.', 'baseServings' => 4, 'version' => 0, 'ingredients' => $ingredients];
+        $this->putJson($recipeUrl, $recipe, $buyer)->assertCreated();
+        $dish = (string) Str::uuid7();
+        $plan = ['date' => $date, 'time' => 'dinner', 'recipe' => $id, 'recipeVersion' => 1, 'fixed' => null, 'version' => 0];
+        $this->putJson($project.'/menu/dishes/'.$dish, $plan, $buyer)->assertNoContent();
+        $result = $this->getJson($list, $buyer)->assertOk()->assertJsonCount(3, 'menuItems')->assertJsonCount(3, 'items')
+            ->assertJsonPath('menuItems.0.needed', 14.88)->assertJsonPath('menuItems.0.suggested', 15)
+            ->assertJsonPath('menuItems.1.name', 'Rijst')->assertJsonPath('menuItems.1.needed', 200)
+            ->assertJsonPath('menuItems.1.uses.0.quantity', 200)->assertJsonPath('menuItems.1.uses.0.meal', $date.':dinner')
+            ->assertJsonPath('menuItems.2.needed', 1000);
+        $rice = $result->json('menuItems.1.ingredient');
+        $order = ['stock' => '20', 'pack' => '100', 'buy' => '250', 'bought' => '50', 'version' => 0];
+        $this->putJson($list.'/ingredients/'.$rice.'/g', $order, $buyer)->assertNoContent();
+        $this->putJson($project.'/diners/count', ['ordinary' => 8, 'version' => 1], $buyer)->assertNoContent();
+        $this->getJson($list, $buyer)->assertOk()->assertJsonPath('menuItems.1.needed', 400)
+            ->assertJsonPath('menuItems.1.suggested', 400)->assertJsonPath('menuItems.1.buy', 250)->assertJsonPath('menuItems.1.bought', 50);
+        $ingredients[1]['amount'] = '0.2';
+        $this->putJson($recipeUrl, [...$recipe, 'version' => 1, 'ingredients' => $ingredients], $buyer)->assertOk();
+        $this->getJson($list, $buyer)->assertOk()->assertJsonPath('menuItems.1.needed', 600)
+            ->assertJsonPath('menuItems.1.uses.0.recipeVersion', 2)->assertJsonPath('menuItems.1.buy', 250)->assertJsonPath('menuItems.1.bought', 50);
+        $this->deleteJson($project.'/menu/dishes/'.$dish, ['version' => 1], $buyer)->assertNoContent();
+        $this->getJson($list, $buyer)->assertOk()->assertJsonCount(0, 'menuItems')->assertJsonCount(3, 'items')
+            ->assertJsonPath('items.0.needed', 1)->assertJsonPath('items.1.needed', 6)->assertJsonPath('items.2.needed', 50);
+        $this->putJson($project.'/menu/dishes/'.Str::uuid7(), $plan, $buyer)->assertNoContent();
+        $this->getJson($list, $buyer)->assertOk()->assertJsonPath('menuItems.1.buy', 250)->assertJsonPath('menuItems.1.bought', 50);
+
+        $state = $list.'/items/'.$lighter.'/state';
+        $this->patchJson($state, ['action' => 'delete', 'version' => 1], $buyer)->assertConflict();
+        $this->patchJson($state, ['action' => 'archive', 'version' => 1], $buyer)->assertNoContent();
+        $this->getJson($list.'?archived=1', $buyer)->assertOk()->assertJsonCount(1, 'items')->assertJsonPath('items.0.id', $lighter)
+            ->assertJsonCount(0, 'menuItems');
+        $this->patchJson($state, ['action' => 'restore', 'version' => 2], $buyer)->assertNoContent();
+        $this->getJson($list, $buyer)->assertOk()->assertJsonCount(3, 'items');
+        $this->patchJson($state, ['action' => 'archive', 'version' => 3], $buyer)->assertNoContent();
+        $this->patchJson($state, ['action' => 'delete', 'version' => 4], $buyer)->assertNoContent();
+        $this->getJson($list.'?archived=1', $buyer)->assertOk()->assertJsonCount(0, 'items');
+        $this->actingAs($this->admin)->get('/organisations/'.$this->tenant->id.'/kitchen/projects/'.$this->project.'/purchases')
+            ->assertInertia(fn (Assert $page) => $page->component('kitchen/purchases')->where('project.id', $this->project)
+                ->where('canManage', true)->has('items', 2)->has('menuItems', 3));
     }
 
     public function test_recipe_photos_follow_versions_and_require_recipe_access(): void

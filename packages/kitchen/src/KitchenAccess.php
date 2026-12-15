@@ -45,6 +45,10 @@ final class KitchenAccess
 
     public const RECIPES = 'kitchen.recipes.manage';
 
+    public const PURCHASES = 'kitchen.purchases.manage';
+
+    public const PURCHASE_STANDARDS = 'kitchen.purchases.standards.manage';
+
     public const CONTACT_READ = 'kitchen.contacts.read';
 
     public const CONTACT_WRITE = 'kitchen.contacts.manage';

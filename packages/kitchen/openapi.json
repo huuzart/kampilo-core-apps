@@ -3176,7 +3176,7 @@
             ],
             "put": {
                 "operationId": "kitchen.menu.dishes.save",
-                "description": "Bewaart een bekende receptversie met automatische of vaste porties.",
+                "description": "Plant een recept met automatische of vaste porties. Het menu gebruikt steeds de laatste receptversie.",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -3204,7 +3204,8 @@
                                     },
                                     "recipeVersion": {
                                         "type": "integer",
-                                        "minimum": 0
+                                        "minimum": 1,
+                                        "description": "Bekende receptversie bij het plannen. Het menu volgt automatisch latere receptwijzigingen."
                                     },
                                     "fixed": {
                                         "anyOf": [
@@ -3650,6 +3651,501 @@
                                 "schema": {"$ref": "#/components/schemas/Problem"}
                             }
                         }
+                    }
+                }
+            }
+        },
+        "/api/v1/organisations/{organisation}/kitchen/projects/{project}/purchases": {
+            "parameters": [
+                {
+                    "name": "organisation",
+                    "in": "path",
+                    "required": true,
+                    "schema": {"type": "string", "format": "uuid"}
+                },
+                {
+                    "name": "project",
+                    "in": "path",
+                    "required": true,
+                    "schema": {"type": "string", "format": "uuid"}
+                }
+            ],
+            "get": {
+                "operationId": "kitchen.purchases.index",
+                "description": "Leest de aankopen van een toegankelijk project met de rechten voor menu en portietotalen.",
+                "parameters": [{"name": "archived", "in": "query", "schema": {"type": "boolean"}}],
+                "responses": {
+                    "200": {
+                        "description": "Aankopen geladen.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "project": {
+                                            "type": "object",
+                                            "properties": {
+                                                "id": {"type": "string", "format": "uuid"},
+                                                "name": {"type": "string"}
+                                            },
+                                            "required": ["id", "name"]
+                                        },
+                                        "archived": {"type": "boolean"},
+                                        "canManage": {"type": "boolean"},
+                                        "units": {
+                                            "type": "array",
+                                            "items": {
+                                                "enum": [
+                                                    "g",
+                                                    "kg",
+                                                    "ml",
+                                                    "l",
+                                                    "stuks",
+                                                    "el",
+                                                    "tl",
+                                                    "pot",
+                                                    "pak",
+                                                    "blik",
+                                                    "zak",
+                                                    "fles",
+                                                    "doos"
+                                                ]
+                                            }
+                                        },
+                                        "standards": {
+                                            "type": "array",
+                                            "items": {"$ref": "#/components/schemas/PurchaseStandard"}
+                                        },
+                                        "items": {
+                                            "type": "array",
+                                            "items": {"$ref": "#/components/schemas/ProjectPurchase"}
+                                        },
+                                        "menuItems": {
+                                            "type": "array",
+                                            "items": {"$ref": "#/components/schemas/MenuPurchase"}
+                                        }
+                                    },
+                                    "required": [
+                                        "project",
+                                        "archived",
+                                        "canManage",
+                                        "units",
+                                        "standards",
+                                        "items",
+                                        "menuItems"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "4XX": {"description": "De selectie is ongeldig of de toegang ontbreekt."}
+                }
+            }
+        },
+        "/api/v1/organisations/{organisation}/kitchen/projects/{project}/purchases/items/{item}": {
+            "parameters": [
+                {
+                    "name": "organisation",
+                    "in": "path",
+                    "required": true,
+                    "schema": {"type": "string", "format": "uuid"}
+                },
+                {
+                    "name": "project",
+                    "in": "path",
+                    "required": true,
+                    "schema": {"type": "string", "format": "uuid"}
+                },
+                {
+                    "name": "item",
+                    "in": "path",
+                    "required": true,
+                    "schema": {"type": "string", "format": "uuid"}
+                }
+            ],
+            "put": {
+                "operationId": "kitchen.purchases.items.save",
+                "description": "Bewaart een los artikel of neemt een standaardartikel over. Voor een standaardartikel gebruikt het project dezelfde artikel-ID. Vereist het projectrecht om aankopen te beheren.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {
+                                        "anyOf": [
+                                            {"type": "string", "maxLength": 120},
+                                            {"type": "null"}
+                                        ]
+                                    },
+                                    "unit": {
+                                        "enum": [
+                                            "g",
+                                            "kg",
+                                            "ml",
+                                            "l",
+                                            "stuks",
+                                            "el",
+                                            "tl",
+                                            "pot",
+                                            "pak",
+                                            "blik",
+                                            "zak",
+                                            "fles",
+                                            "doos"
+                                        ]
+                                    },
+                                    "needed": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]{1,12}(\\.[0-9]{1,4})?$",
+                                        "description": "Decimale hoeveelheid groter dan nul."
+                                    },
+                                    "version": {"type": "integer", "minimum": 0},
+                                    "standard": {
+                                        "anyOf": [
+                                            {"type": "string", "format": "uuid"},
+                                            {"type": "null"}
+                                        ]
+                                    },
+                                    "stock": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]{1,12}(\\.[0-9]{1,4})?$"
+                                    },
+                                    "pack": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]{1,12}(\\.[0-9]{1,4})?$",
+                                        "description": "Decimale hoeveelheid groter dan nul."
+                                    },
+                                    "buy": {
+                                        "anyOf": [
+                                            {
+                                                "type": "string",
+                                                "pattern": "^[0-9]{1,12}(\\.[0-9]{1,4})?$"
+                                            },
+                                            {"type": "null"}
+                                        ]
+                                    },
+                                    "bought": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]{1,12}(\\.[0-9]{1,4})?$"
+                                    }
+                                },
+                                "required": [
+                                    "unit",
+                                    "needed",
+                                    "version",
+                                    "stock",
+                                    "pack",
+                                    "buy",
+                                    "bought"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {"description": "Wijziging bewaard."},
+                    "4XX": {
+                        "description": "Ongeldige invoer, ontbrekende toegang of versieconflict."
+                    }
+                }
+            }
+        },
+        "/api/v1/organisations/{organisation}/kitchen/projects/{project}/purchases/items/{item}/state": {
+            "parameters": [
+                {
+                    "name": "organisation",
+                    "in": "path",
+                    "required": true,
+                    "schema": {"type": "string", "format": "uuid"}
+                },
+                {
+                    "name": "project",
+                    "in": "path",
+                    "required": true,
+                    "schema": {"type": "string", "format": "uuid"}
+                },
+                {
+                    "name": "item",
+                    "in": "path",
+                    "required": true,
+                    "schema": {"type": "string", "format": "uuid"}
+                }
+            ],
+            "patch": {
+                "operationId": "kitchen.purchases.items.state",
+                "description": "Archiveert of herstelt een projectartikel, of wist een gearchiveerd projectartikel.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "action": {"enum": ["archive", "restore", "delete"]},
+                                    "version": {"type": "integer", "minimum": 1}
+                                },
+                                "required": ["action", "version"]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {"description": "Wijziging bewaard."},
+                    "4XX": {
+                        "description": "Ongeldige invoer, ontbrekende toegang of versieconflict."
+                    }
+                }
+            }
+        },
+        "/api/v1/organisations/{organisation}/kitchen/projects/{project}/purchases/ingredients/{ingredient}/{unit}": {
+            "parameters": [
+                {
+                    "name": "organisation",
+                    "in": "path",
+                    "required": true,
+                    "schema": {"type": "string", "format": "uuid"}
+                },
+                {
+                    "name": "project",
+                    "in": "path",
+                    "required": true,
+                    "schema": {"type": "string", "format": "uuid"}
+                },
+                {
+                    "name": "ingredient",
+                    "in": "path",
+                    "required": true,
+                    "schema": {"type": "string", "format": "uuid"}
+                },
+                {
+                    "name": "unit",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "enum": [
+                            "g",
+                            "kg",
+                            "ml",
+                            "l",
+                            "stuks",
+                            "el",
+                            "tl",
+                            "pot",
+                            "pak",
+                            "blik",
+                            "zak",
+                            "fles",
+                            "doos"
+                        ]
+                    }
+                }
+            ],
+            "put": {
+                "operationId": "kitchen.purchases.ingredients.save",
+                "description": "Bewaart de voorraad, verpakking en aankoopgegevens voor een ingrediënt uit het menu.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "stock": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]{1,12}(\\.[0-9]{1,4})?$"
+                                    },
+                                    "pack": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]{1,12}(\\.[0-9]{1,4})?$",
+                                        "description": "Decimale hoeveelheid groter dan nul."
+                                    },
+                                    "buy": {
+                                        "anyOf": [
+                                            {
+                                                "type": "string",
+                                                "pattern": "^[0-9]{1,12}(\\.[0-9]{1,4})?$"
+                                            },
+                                            {"type": "null"}
+                                        ]
+                                    },
+                                    "bought": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]{1,12}(\\.[0-9]{1,4})?$"
+                                    },
+                                    "version": {"type": "integer", "minimum": 0}
+                                },
+                                "required": ["stock", "pack", "buy", "bought", "version"]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {"description": "Wijziging bewaard."},
+                    "4XX": {
+                        "description": "Ongeldige invoer, ontbrekende toegang of versieconflict."
+                    }
+                }
+            }
+        },
+        "/api/v1/organisations/{organisation}/kitchen/configuration/purchase-standards": {
+            "parameters": [
+                {
+                    "name": "organisation",
+                    "in": "path",
+                    "required": true,
+                    "schema": {"type": "string", "format": "uuid"}
+                }
+            ],
+            "get": {
+                "operationId": "kitchen.purchases.standards.index",
+                "description": "Leest herbruikbare standaardartikelen van de vereniging. Vereist het organisatierecht om standaardaankopen te beheren.",
+                "parameters": [{"name": "archived", "in": "query", "schema": {"type": "boolean"}}],
+                "responses": {
+                    "200": {
+                        "description": "Aankopen geladen.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "project": {"type": "null"},
+                                        "archived": {"type": "boolean"},
+                                        "units": {
+                                            "type": "array",
+                                            "items": {
+                                                "enum": [
+                                                    "g",
+                                                    "kg",
+                                                    "ml",
+                                                    "l",
+                                                    "stuks",
+                                                    "el",
+                                                    "tl",
+                                                    "pot",
+                                                    "pak",
+                                                    "blik",
+                                                    "zak",
+                                                    "fles",
+                                                    "doos"
+                                                ]
+                                            }
+                                        },
+                                        "standards": {
+                                            "type": "array",
+                                            "items": {"$ref": "#/components/schemas/PurchaseStandard"}
+                                        }
+                                    },
+                                    "required": ["project", "archived", "units", "standards"]
+                                }
+                            }
+                        }
+                    },
+                    "4XX": {"description": "De selectie is ongeldig of de toegang ontbreekt."}
+                }
+            }
+        },
+        "/api/v1/organisations/{organisation}/kitchen/configuration/purchase-standards/{item}": {
+            "parameters": [
+                {
+                    "name": "organisation",
+                    "in": "path",
+                    "required": true,
+                    "schema": {"type": "string", "format": "uuid"}
+                },
+                {
+                    "name": "item",
+                    "in": "path",
+                    "required": true,
+                    "schema": {"type": "string", "format": "uuid"}
+                }
+            ],
+            "put": {
+                "operationId": "kitchen.purchases.standards.save",
+                "description": "Bewaart een herbruikbaar standaardartikel voor de vereniging.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {"type": "string", "maxLength": 120},
+                                    "unit": {
+                                        "enum": [
+                                            "g",
+                                            "kg",
+                                            "ml",
+                                            "l",
+                                            "stuks",
+                                            "el",
+                                            "tl",
+                                            "pot",
+                                            "pak",
+                                            "blik",
+                                            "zak",
+                                            "fles",
+                                            "doos"
+                                        ]
+                                    },
+                                    "needed": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]{1,12}(\\.[0-9]{1,4})?$",
+                                        "description": "Decimale hoeveelheid groter dan nul."
+                                    },
+                                    "version": {"type": "integer", "minimum": 0}
+                                },
+                                "required": ["name", "unit", "needed", "version"]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {"description": "Wijziging bewaard."},
+                    "4XX": {
+                        "description": "Ongeldige invoer, ontbrekende toegang of versieconflict."
+                    }
+                }
+            }
+        },
+        "/api/v1/organisations/{organisation}/kitchen/configuration/purchase-standards/{item}/state": {
+            "parameters": [
+                {
+                    "name": "organisation",
+                    "in": "path",
+                    "required": true,
+                    "schema": {"type": "string", "format": "uuid"}
+                },
+                {
+                    "name": "item",
+                    "in": "path",
+                    "required": true,
+                    "schema": {"type": "string", "format": "uuid"}
+                }
+            ],
+            "patch": {
+                "operationId": "kitchen.purchases.standards.state",
+                "description": "Archiveert of herstelt een standaardartikel, of wist een gearchiveerd standaardartikel. Projectkopieën blijven bewaard.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "action": {"enum": ["archive", "restore", "delete"]},
+                                    "version": {"type": "integer", "minimum": 1}
+                                },
+                                "required": ["action", "version"]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {"description": "Wijziging bewaard."},
+                    "4XX": {
+                        "description": "Ongeldige invoer, ontbrekende toegang of versieconflict."
                     }
                 }
             }
@@ -4720,6 +5216,140 @@
                         }
                     }
                 }
+            },
+            "PurchaseStandard": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "format": "uuid"},
+                    "name": {"type": "string"},
+                    "unit": {
+                        "enum": [
+                            "g",
+                            "kg",
+                            "ml",
+                            "l",
+                            "stuks",
+                            "el",
+                            "tl",
+                            "pot",
+                            "pak",
+                            "blik",
+                            "zak",
+                            "fles",
+                            "doos"
+                        ]
+                    },
+                    "needed": {"type": "number", "minimum": 0},
+                    "version": {"type": "integer", "minimum": 0}
+                },
+                "required": ["id", "name", "unit", "needed", "version"]
+            },
+            "ProjectPurchase": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "format": "uuid"},
+                    "standard": {"anyOf": [{"type": "string", "format": "uuid"}, {"type": "null"}]},
+                    "name": {"type": "string"},
+                    "unit": {
+                        "enum": [
+                            "g",
+                            "kg",
+                            "ml",
+                            "l",
+                            "stuks",
+                            "el",
+                            "tl",
+                            "pot",
+                            "pak",
+                            "blik",
+                            "zak",
+                            "fles",
+                            "doos"
+                        ]
+                    },
+                    "needed": {"type": "number", "minimum": 0},
+                    "stock": {"type": "number", "minimum": 0},
+                    "pack": {"type": "number", "minimum": 0},
+                    "buy": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
+                    "bought": {"type": "number", "minimum": 0},
+                    "suggested": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
+                    "version": {"type": "integer", "minimum": 0}
+                },
+                "required": [
+                    "id",
+                    "standard",
+                    "name",
+                    "unit",
+                    "needed",
+                    "stock",
+                    "pack",
+                    "buy",
+                    "bought",
+                    "suggested",
+                    "version"
+                ]
+            },
+            "MenuPurchase": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string"},
+                    "ingredient": {"type": "string", "format": "uuid"},
+                    "name": {"type": "string"},
+                    "unit": {
+                        "enum": [
+                            "g",
+                            "kg",
+                            "ml",
+                            "l",
+                            "stuks",
+                            "el",
+                            "tl",
+                            "pot",
+                            "pak",
+                            "blik",
+                            "zak",
+                            "fles",
+                            "doos"
+                        ]
+                    },
+                    "needed": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
+                    "stock": {"type": "number", "minimum": 0},
+                    "pack": {"type": "number", "minimum": 0},
+                    "buy": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
+                    "bought": {"type": "number", "minimum": 0},
+                    "suggested": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
+                    "version": {"type": "integer", "minimum": 0},
+                    "uses": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "dish": {"type": "string", "format": "uuid"},
+                                "meal": {"type": "string"},
+                                "recipe": {"type": "string"},
+                                "recipeVersion": {"type": "integer", "minimum": 1},
+                                "quantity": {
+                                    "anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]
+                                }
+                            },
+                            "required": ["dish", "meal", "recipe", "recipeVersion", "quantity"]
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "ingredient",
+                    "name",
+                    "unit",
+                    "needed",
+                    "stock",
+                    "pack",
+                    "buy",
+                    "bought",
+                    "suggested",
+                    "version",
+                    "uses"
+                ]
             }
         }
     }
