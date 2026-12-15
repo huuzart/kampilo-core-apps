@@ -17,6 +17,7 @@ import {
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { selectClass } from './diet-fields';
 import { kitchenRequest, KitchenRequestError } from './kitchen-request';
+import { localizeQuantityInput, quantityForInput } from './quantity-input';
 import { Feedback, kitchen, KitchenScreen, type Organisation } from './shared';
 
 type Summary = {
@@ -234,6 +235,9 @@ export default function Recipes({
                                                         current.ingredients.map(
                                                             (item) => ({
                                                                 ...item,
+                                                                amount: quantityForInput(
+                                                                    item.amount,
+                                                                ),
                                                                 key: crypto.randomUUID(),
                                                             }),
                                                         ),
@@ -643,12 +647,15 @@ export default function Recipes({
                                                             <Input
                                                                 required
                                                                 inputMode="decimal"
+                                                                pattern="[0-9]{1,8}(,[0-9]{1,4})?"
                                                                 value={item.amount}
                                                                 onChange={(event) =>
                                                                     update({
-                                                                        amount: event
-                                                                            .target
-                                                                            .value,
+                                                                        amount: localizeQuantityInput(
+                                                                            event
+                                                                                .target
+                                                                                .value,
+                                                                        ),
                                                                     })
                                                                 }
                                                             />

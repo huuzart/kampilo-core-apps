@@ -10,6 +10,7 @@ import { Input } from '@kampilo/ui/components/input';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { selectClass } from './diet-fields';
 import { kitchenRequest, KitchenRequestError } from './kitchen-request';
+import { localizeQuantityInput, quantityForInput } from './quantity-input';
 import { Feedback, kitchen, KitchenScreen, type Organisation } from './shared';
 
 type Standard = {
@@ -100,10 +101,9 @@ function editAmount(
 ) {
     if (value == null) return fallback;
     const scaled = !!scaledUnits[unit];
-    return (scaled ? value / 1000 : value)
-        .toFixed(scaled ? 7 : 4)
-        .replace(/0+$/, '')
-        .replace(/\.$/, '');
+    return quantityForInput(
+        (scaled ? value / 1000 : value).toFixed(scaled ? 7 : 4),
+    );
 }
 
 function storedAmount(value: string, unit: string) {
@@ -164,7 +164,9 @@ function QuantityField({
                 }
                 required={!optional}
                 value={value}
-                onChange={(event) => onChange(event.target.value)}
+                onChange={(event) =>
+                    onChange(localizeQuantityInput(event.target.value))
+                }
             />
         </label>
     );

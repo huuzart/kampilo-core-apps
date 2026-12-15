@@ -38,6 +38,7 @@
   "packages/kitchen/resources/js/pages/kitchen-request.ts",
   "packages/kitchen/resources/js/pages/menu.tsx",
   "packages/kitchen/resources/js/pages/purchases.tsx",
+  "packages/kitchen/resources/js/pages/quantity-input.ts",
   "packages/kitchen/resources/js/pages/recipes.tsx",
   "packages/kitchen/resources/js/pages/retention.tsx",
   "packages/kitchen/resources/js/pages/roster-person-dialog.tsx",
