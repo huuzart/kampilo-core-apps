@@ -44,6 +44,7 @@ const expectedPages = {
     "diet-fields.tsx",
     "index.tsx",
     "menu.tsx",
+    "purchases.tsx",
     "recipes.tsx",
     "retention.tsx",
     "roster-person-dialog.tsx",

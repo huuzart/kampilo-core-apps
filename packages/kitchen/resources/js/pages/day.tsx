@@ -39,7 +39,6 @@ type Meal = {
         override: number | null;
         version: number;
     };
-    preview: number | null;
 };
 type Row = RosterPerson & { presence: Record<string, boolean> };
 type Detail = {
@@ -58,7 +57,11 @@ type Change = {
     present: boolean | null;
 };
 type CountChange = { time: string; ordinary: number | null; version: number };
-type CalendarDay = { date: string; totals: Record<string, number | null> };
+type CalendarDay = {
+    date: string;
+    totals: Record<string, number | null>;
+    countOverrides?: Record<string, number | null>;
+};
 type Props = {
     organisation: Organisation;
     project: {
@@ -79,7 +82,6 @@ type Props = {
     canEditDiet: boolean;
     canUseContactDiet: boolean;
     canFind: boolean;
-    canConvert: boolean;
     canMenu: boolean;
     menuDate: string | null;
     menuView: string | null;
@@ -102,16 +104,23 @@ const dayLabel = new Intl.DateTimeFormat('nl-BE', {
 
 function DayCountForm({
     rows,
+    date,
+    days,
     busy,
     onCancel,
     onSave,
 }: {
     rows: Meal[];
+    date: string;
+    days: CalendarDay[];
     busy: boolean;
     onCancel: () => void;
     onSave: (changes: CountChange[]) => void;
 }) {
     const [draft, setDraft] = useState<Record<string, string>>({});
+    const copyDays = days.filter(
+        (day) => day.date !== date && day.countOverrides !== undefined,
+    );
     const changes = rows.flatMap(({ time, counts }) => {
         const value = draft[time];
         const ordinary = value === '' ? null : Number(value);
@@ -132,6 +141,38 @@ function DayCountForm({
                 Stel het anonieme aantal per eetmoment in. Een leeg veld
                 gebruikt de projectstandaard.
             </p>
+            {copyDays.length > 0 && (
+                <label className="grid gap-1 text-sm font-medium sm:max-w-xs">
+                    Kopieer aantallen van
+                    <select
+                        className={selectClass}
+                        disabled={busy}
+                        value=""
+                        onChange={(event) => {
+                            const source = copyDays.find(
+                                (day) => day.date === event.target.value,
+                            )?.countOverrides;
+                            if (source) {
+                                setDraft(
+                                    Object.fromEntries(
+                                        rows.map(({ time }) => [
+                                            time,
+                                            String(source[time] ?? ''),
+                                        ]),
+                                    ),
+                                );
+                            }
+                        }}
+                    >
+                        <option value="">Kies een kampdag</option>
+                        {copyDays.map((day) => (
+                            <option key={day.date} value={day.date}>
+                                {dayLabel.format(new Date(day.date))}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            )}
             <div className="grid gap-2 sm:grid-cols-2">
                 {rows.map(({ time, label, counts }) => (
                     <label
@@ -188,13 +229,13 @@ function KitchenDay(
         project,
         date,
         rows,
+        days,
         canCount,
         canPeople,
         canDiet,
         canRoster,
         canAttend,
         canFind,
-        canConvert,
         canMenu,
         expired,
         rosterActive,
@@ -211,7 +252,6 @@ function KitchenDay(
     const [editing, setEditing] = useState(false);
     const [editingCounts, setEditingCounts] = useState(false);
     const [savingCounts, setSavingCounts] = useState(false);
-    const [reviewed, setReviewed] = useState(false);
     const [busy, setBusy] = useState(false);
     const [failure, setFailure] = useState<string | null>(null);
 
@@ -316,6 +356,8 @@ function KitchenDay(
                 {editingCounts ? (
                     <DayCountForm
                         rows={rows}
+                        date={date}
+                        days={days}
                         busy={savingCounts}
                         onCancel={() => setEditingCounts(false)}
                         onSave={saveCounts}
@@ -470,52 +512,6 @@ function KitchenDay(
                 >
                     Tussendoortje voormiddag bekijken
                 </Link>
-                {canConvert && !rosterActive && !expired && (
-                    <details className="grid gap-3 rounded-lg border p-4">
-                        <summary className="cursor-pointer font-semibold">
-                            Overstappen op de keukenlijst
-                        </summary>
-                        <ul className="mb-3 grid gap-1">
-                            {rows.map((meal) => (
-                                <li key={meal.time}>
-                                    {meal.label} · Huidig{' '}
-                                    {meal.counts.total ?? 'onbekend'} ·
-                                    Keukenlijst {meal.preview ?? 'onbekend'}
-                                </li>
-                            ))}
-                        </ul>
-                        <p>
-                            Vergelijk de dagtotalen en de afwijkende
-                            eetmomenten. Na de overstap telt enkel de
-                            keukenlijst. De vroegere anonieme invoer blijft
-                            bewaard.
-                        </p>
-                        <label className="my-3 flex items-center gap-2">
-                            <input
-                                type="checkbox"
-                                checked={reviewed}
-                                onChange={(event) =>
-                                    setReviewed(event.target.checked)
-                                }
-                            />{' '}
-                            Ik heb de tellingen gecontroleerd
-                        </label>
-                        <Button
-                            disabled={!reviewed || busy}
-                            onClick={() => {
-                                setBusy(true);
-                                void kitchenRequest(base + '/convert', 'POST', {
-                                    reviewed,
-                                })
-                                    .then(reload)
-                                    .catch(fail)
-                                    .finally(() => setBusy(false));
-                            }}
-                        >
-                            Keukenlijst gebruiken als telbron
-                        </Button>
-                    </details>
-                )}
                 {rosterActive && (
                     <details className="rounded-lg border p-4">
                         <summary className="cursor-pointer">

@@ -36,7 +36,9 @@
         "kitchen.attendance.manage",
         "kitchen.menu.read",
         "kitchen.menu.plan",
-        "kitchen.recipes.manage"
+        "kitchen.recipes.manage",
+        "kitchen.purchases.manage",
+        "kitchen.purchases.standards.manage"
     ],
     "operations": [
         "kitchen.diners.show",
@@ -68,7 +70,14 @@
         "kitchen.recipes.index",
         "kitchen.recipes.show",
         "kitchen.recipes.photo",
-        "kitchen.recipes.save"
+        "kitchen.recipes.save",
+        "kitchen.purchases.index",
+        "kitchen.purchases.items.save",
+        "kitchen.purchases.items.state",
+        "kitchen.purchases.ingredients.save",
+        "kitchen.purchases.standards.index",
+        "kitchen.purchases.standards.save",
+        "kitchen.purchases.standards.state"
     ],
     "distribution": "prebuilt_signed_composition",
     "schema_release": "Kitchen2",

@@ -32,8 +32,8 @@ final class MenuPlan
             $counts = $this->diners->servings($context, $project, $meal);
             $dishes = [];
             foreach ($this->planning($context, $project->id)->where('meal', $meal)->get() as $row) {
-                $recipe = $this->cookbook->version($context, $row->recipe_id, (int) $row->recipe_version);
-                $card = $this->card($row, $counts, $recipe['name'], $recipe['baseServings']);
+                $recipe = $this->cookbook->version($context, $row->recipe_id, (int) $row->current_recipe_version);
+                $card = $this->card($row, $counts);
                 $portions = $card['portions'];
                 $dishes[] = $card + [
                     'preparation' => $recipe['preparation'], 'preparationRichText' => $recipe['preparationRichText'],
@@ -68,11 +68,7 @@ final class MenuPlan
             $counts = $this->diners->servingsFor($context, $project, $meals);
             $plans = $this->planning($context, $project->id)
                 ->whereBetween('meal', [$first.':', $last.':z'])
-                ->join('kitchen_recipe_versions as rv', fn (JoinClause $join) => $join
-                    ->on('rv.organisation_id', '=', 'kitchen_planned_dishes.organisation_id')
-                    ->on('rv.recipe_id', '=', 'kitchen_planned_dishes.recipe_id')
-                    ->on('rv.version', '=', 'kitchen_planned_dishes.recipe_version'))
-                ->get(['kitchen_planned_dishes.*', 'rv.name', 'rv.base_servings'])->groupBy('meal');
+                ->get()->groupBy('meal');
             $result = [];
             foreach ($days as $date) {
                 $moments = [];
@@ -81,7 +77,7 @@ final class MenuPlan
                     $servings = $counts[$meal];
                     $cards = [];
                     foreach ($plans->get($meal, []) as $row) {
-                        $cards[] = $this->card($row, $servings, (string) $row->name, (int) $row->base_servings);
+                        $cards[] = $this->card($row, $servings);
                     }
                     $moments[] = [
                         'time' => $time, 'total' => $servings['total'], 'children' => $servings['children'],
@@ -100,7 +96,7 @@ final class MenuPlan
      * @param  ServingCounts  $counts
      * @return array{id:string,version:int,recipeId:string,recipeVersion:int,name:string,baseServings:int,portions:?int,fixed:?int,group:?string,course:?string,position:?int}
      */
-    private function card(stdClass $row, array $counts, string $name, int $base): array
+    private function card(stdClass $row, array $counts): array
     {
         $fixed = $row->fixed_servings === null ? null : (int) $row->fixed_servings;
         $group = $row->portion_group === null ? null : (string) $row->portion_group;
@@ -114,7 +110,7 @@ final class MenuPlan
 
         return [
             'id' => (string) $row->id, 'version' => (int) $row->version, 'recipeId' => (string) $row->recipe_id,
-            'recipeVersion' => (int) $row->recipe_version, 'name' => $name, 'baseServings' => $base,
+            'recipeVersion' => (int) $row->current_recipe_version, 'name' => (string) $row->name, 'baseServings' => (int) $row->base_servings,
             'portions' => $portions, 'fixed' => $fixed, 'group' => $group, 'course' => $row->course === null ? null : (string) $row->course,
             'position' => $row->position === null ? null : (int) $row->position,
         ];
@@ -202,6 +198,40 @@ final class MenuPlan
         });
     }
 
+    /**
+     * @return list<array{ingredient:string,name:string,unit:string,quantity:?float,dish:string,meal:string,recipe:string,recipeVersion:int}>
+     */
+    public function purchaseRequirements(ExecutionContext $context, ProjectRef $project): array
+    {
+        if ($project->startsOn === null || $project->endsOn === null) {
+            return [];
+        }
+
+        $ingredients = $this->planning($context, $project->id)
+            ->whereBetween('meal', [$project->startsOn.':', $project->endsOn.':z'])
+            ->join('kitchen_recipe_ingredients as ri', fn (JoinClause $join) => $join
+                ->on('ri.organisation_id', '=', 'rv.organisation_id')
+                ->on('ri.recipe_id', '=', 'rv.recipe_id')->on('ri.version', '=', 'rv.version'))
+            ->join('kitchen_ingredients as ingredient', fn (JoinClause $join) => $join
+                ->on('ingredient.organisation_id', '=', 'ri.organisation_id')->on('ingredient.id', '=', 'ri.ingredient_id'))
+            ->addSelect(['ingredient.id as ingredient_id', 'ingredient.name as ingredient_name', 'ri.amount', 'ri.unit'])
+            ->orderBy('ri.position')->get();
+        $meals = array_values($ingredients->pluck('meal')->unique()->all());
+        $counts = $this->diners->servingsFor($context, $project, $meals);
+        $result = [];
+        foreach ($ingredients as $row) {
+            $card = $this->card($row, $counts[$row->meal]);
+            $result[] = [
+                'ingredient' => (string) $row->ingredient_id, 'name' => (string) $row->ingredient_name,
+                'unit' => (string) $row->unit,
+                'quantity' => $card['portions'] === null ? null : self::scale((string) $row->amount, $card['portions'], $card['baseServings']),
+                'dish' => $card['id'], 'meal' => (string) $row->meal, 'recipe' => $card['name'], 'recipeVersion' => $card['recipeVersion'],
+            ];
+        }
+
+        return $result;
+    }
+
     public static function scale(string $amount, int $portions, int $base): float
     {
         [$whole, $fraction] = array_pad(explode('.', $amount, 2), 2, '');
@@ -217,6 +247,16 @@ final class MenuPlan
 
     private function planning(ExecutionContext $context, string $project): Builder
     {
-        return $this->rows($context, $project)->whereNull('archived_at')->orderBy('position')->orderBy('kitchen_planned_dishes.id');
+        return $this->rows($context, $project)
+            ->join('kitchen_recipes as recipe', fn (JoinClause $join) => $join
+                ->on('recipe.organisation_id', '=', 'kitchen_planned_dishes.organisation_id')
+                ->on('recipe.id', '=', 'kitchen_planned_dishes.recipe_id'))
+            ->join('kitchen_recipe_versions as rv', fn (JoinClause $join) => $join
+                ->on('rv.organisation_id', '=', 'recipe.organisation_id')
+                ->on('rv.recipe_id', '=', 'recipe.id')
+                ->on('rv.version', '=', 'recipe.version'))
+            ->whereNull('kitchen_planned_dishes.archived_at')
+            ->orderBy('kitchen_planned_dishes.position')->orderBy('kitchen_planned_dishes.id')
+            ->select(['kitchen_planned_dishes.*', 'rv.version as current_recipe_version', 'rv.name', 'rv.base_servings']);
     }
 }

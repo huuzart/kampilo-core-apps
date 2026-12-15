@@ -40,3 +40,16 @@ test('Proviand disables unavailable days and links to the next project day', () 
     assert.match(html, /href="\/day\/2026-04-11"/);
     assert.match(html, /aria-label="Projectdag"/);
 });
+
+test('Proviand displays decimal quantities with a comma and keeps their precision', async () => {
+    const { localizeQuantityInput, quantityForInput } = await import(
+        '../../apps/core/resources/js/composition-pages/kitchen/quantity-input.ts'
+    );
+    assert.equal(quantityForInput('50.0000'), '50');
+    assert.equal(quantityForInput('2.5000'), '2,5');
+    assert.equal(quantityForInput('0.0001000'), '0,0001');
+    assert.equal(quantityForInput('1000'), '1000');
+    assert.equal(localizeQuantityInput('2.'), '2,');
+    assert.equal(localizeQuantityInput('2.0500'), '2,0500');
+    assert.equal(localizeQuantityInput('2,5'), '2,5');
+});

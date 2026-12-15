@@ -11,6 +11,7 @@ import { shouldOmitFromRuntimePayload } from './source-exclusions.mjs';
 
 const repo = process.cwd();
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const releaseRefs = new Set(['refs/heads/main', 'refs/heads/codex/dev-release-proviand-dagtelling']);
 const runtimeRoots = ['app', 'config', 'contracts', 'routes', 'resources/views', 'database/migrations', 'public', 'vendor'];
 const vendorOmitDirectories = /^(?:tests?|\.git|\.github|\.idea|\.vscode|node_modules|bin|coverage)$/i;
 const vendorOmitFiles = /(?:^\.)|\.(?:map|md|rst|yml|yaml|sh|bat|cmd|ps1|exe|dll|so|dylib|pem|key|p12|pfx|zip|tar|gz|lock)$/i;
@@ -65,7 +66,7 @@ try {
   const isPositive = value => /^[1-9]\d*$/.test(value);
   if (GITHUB_ACTIONS !== 'true' || RUNNER_ENVIRONMENT !== 'github-hosted'
       || GITHUB_REPOSITORY !== 'huuzart/kampilo-core-apps' || GITHUB_EVENT_NAME !== 'push'
-      || GITHUB_REF !== 'refs/heads/main' || ![run, attempt, coreRun, coreAttempt].every(isPositive)
+      || !releaseRefs.has(GITHUB_REF) || ![run, attempt, coreRun, coreAttempt].every(isPositive)
       || ![core, commit].every(revision => /^[a-f0-9]{40}$/.test(revision))
       || command('git', ['rev-parse', 'HEAD']) !== core
       || command('git', ['-C', '..', 'rev-parse', 'HEAD']) !== commit) throw new Error('SOURCE_IDENTITY');
@@ -108,7 +109,7 @@ try {
   }
   phase = 'SOURCE_IDENTITY';
   const composerVersion = command('php', [path.join(RUNNER_TEMP, 'composer.phar'), '--version', '--no-ansi']).match(/\b(\d+\.\d+\.\d+)\b/)?.[1];
-  const product = await readVersion(source, { application: app, commit: null });
+  const product = await readVersion(import.meta.dirname, { application: app, commit: null });
   await writeFile(path.join(payload, 'version.json'), JSON.stringify({ ...product, commit }, null, 2) + '\n');
   const metadata = {
     application: app, version: product.version, commit, appset: composition.appset,
