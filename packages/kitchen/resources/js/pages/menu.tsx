@@ -3,7 +3,6 @@ import { Button } from '@kampilo/ui/components/button';
 import {
     Dialog,
     DialogContent,
-    DialogDescription,
     DialogTitle,
 } from '@kampilo/ui/components/dialog';
 import { Input } from '@kampilo/ui/components/input';
@@ -497,7 +496,6 @@ function KitchenMenu(props: Props) {
             setDraft(null);
             setDetail(null);
             setPrinted(null);
-            setNeeds(null);
             setBlocked(true);
         }
     }, []);
