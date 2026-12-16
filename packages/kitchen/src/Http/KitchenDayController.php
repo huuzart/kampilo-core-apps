@@ -12,6 +12,7 @@ use Kampilo\Contracts\ExecutionContext;
 use Kampilo\Contracts\ProjectRef;
 use Kampilo\Contracts\ProjectWorkspace;
 use Kampilo\Kitchen\ContactDiets;
+use Kampilo\Kitchen\CrewMeals;
 use Kampilo\Kitchen\Diners;
 use Kampilo\Kitchen\KitchenAccess;
 use Kampilo\Kitchen\Meal;
@@ -25,6 +26,7 @@ final class KitchenDayController
         private Authorization $authorization,
         private ProjectWorkspace $workspace,
         private Diners $diners,
+        private CrewMeals $crew,
         private ContactDiets $profiles,
         private Substances $substances,
     ) {}
@@ -43,6 +45,9 @@ final class KitchenDayController
         $roster = $people && $this->access->permitsProject($context, $ref, KitchenAccess::ROSTER);
         $attendance = $people && $this->access->permitsProject($context, $ref, KitchenAccess::ATTENDANCE);
         $mayCount = $this->access->permitsProject($context, $ref, KitchenAccess::COUNTS);
+        $settings = $this->crew->settings($context, $ref);
+        $mode = $settings['mode'];
+        $crewMode = $mode !== 'manual';
         $rows = [];
         $previous = $next = null;
         if ($date !== null && $ref->startsOn !== null && $ref->endsOn !== null) {
@@ -68,8 +73,11 @@ final class KitchenDayController
         $data = [
             'project' => ['id' => $ref->id, 'name' => $ref->name, 'startsOn' => $ref->startsOn, 'endsOn' => $ref->endsOn],
             'date' => $date, 'previous' => $previous, 'next' => $next, 'rows' => $rows,
-            'rosterActive' => $this->diners->usesRoster($context, $project), 'expired' => $ref->endsOn !== null && $this->diners->expired($ref),
-            'canPeople' => $people, 'canDiet' => $diet, 'canRoster' => $roster, 'canAttend' => $attendance,
+            'crewMode' => $mode,
+            'crewSettingsUrl' => $mayCount && $roster && $attendance && ! $this->diners->expired($ref)
+                ? route('kitchen.web.crew-meals.index', ['organisation' => $organisation, 'project' => $project], false) : null,
+            'rosterActive' => $crewMode || $this->diners->usesRoster($context, $project), 'expired' => $ref->endsOn !== null && $this->diners->expired($ref),
+            'canPeople' => $people, 'canDiet' => $diet, 'canRoster' => $roster, 'canAttend' => $attendance && ! $crewMode,
             'canEditDiet' => $diet && $this->access->permitsProject($context, $ref, KitchenAccess::EDIT),
             'canFind' => $roster && $this->authorization->allows($context, 'core', 'core.contacts.lookup'),
             'canUseContactDiet' => $diet && $this->access->permitsOrganisation($context, KitchenAccess::CONTACT_READ),
@@ -77,7 +85,7 @@ final class KitchenDayController
             'substances' => $diet ? array_values($this->substances->catalog($context)) : [],
         ];
         if ($api) {
-            return response()->json($data + ['canConvert' => $roster && $attendance && $mayCount]);
+            return response()->json($data + ['canConvert' => $roster && $attendance && $mayCount && ! $settings['confirmed']]);
         }
         $canCount = ! $data['rosterActive'] && $mayCount;
         Inertia::encryptHistory();

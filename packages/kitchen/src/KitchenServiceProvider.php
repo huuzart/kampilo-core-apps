@@ -36,6 +36,7 @@ final class KitchenServiceProvider extends ServiceProvider
             KitchenAccess::EDIT => 'Persoonlijke voedingsnoden in een project wijzigen',
             KitchenAccess::REPORT_NAMES => 'Rapport met namen openen',
             ...RosterPermissions::LABELS,
+            KitchenAccess::CREW_PARTICIPATION => 'Deelname aan Proviand wijzigen',
             KitchenAccess::PURCHASES => 'Aankopen van het project beheren',
             KitchenAccess::PURCHASE_STANDARDS => 'Standaardaankopen van de vereniging beheren',
             KitchenAccess::CONTACT_READ => 'Voedingsnoden op de contactfiche lezen',
@@ -53,7 +54,7 @@ final class KitchenServiceProvider extends ServiceProvider
             'named-reporter' => ['Rapportlezer met namen', [KitchenAccess::TOTALS, KitchenAccess::REPORT_NAMES]],
             'archive-reader' => ['Archieflezer', [KitchenAccess::TOTALS, KitchenAccess::NAMES, KitchenAccess::ARCHIVE]],
             'archive-reporter' => ['Archiefrapportlezer met namen', [KitchenAccess::TOTALS, KitchenAccess::REPORT_NAMES, KitchenAccess::ARCHIVE]],
-            'roster-editor' => ['Keukenlijstbeheerder', [KitchenAccess::TOTALS, KitchenAccess::PEOPLE, KitchenAccess::ROSTER, KitchenAccess::ATTENDANCE]],
+            'roster-editor' => ['Keukenlijstbeheerder', [KitchenAccess::TOTALS, KitchenAccess::PEOPLE, KitchenAccess::ROSTER, KitchenAccess::ATTENDANCE, KitchenAccess::CREW_PARTICIPATION]],
             'menu-reader' => ['Menu en keukenblad lezen', [KitchenAccess::TOTALS, KitchenAccess::MENU]],
             'menu-planner' => ['Maaltijden plannen', [KitchenAccess::TOTALS, KitchenAccess::MENU, KitchenAccess::PLAN]],
             'shopper' => ['Aankopen beheren', [KitchenAccess::TOTALS, KitchenAccess::MENU, KitchenAccess::PURCHASES]],
@@ -78,6 +79,7 @@ final class KitchenServiceProvider extends ServiceProvider
                 'kitchen.web.recipes.index' => ['label' => 'Recepten', 'action' => KitchenAccess::RECIPES, 'group' => 'planning'],
             ],
             ['planning' => 'Planning', 'purchases' => 'Aankopen', 'reports' => 'Rapportages'],
+            crew: ['read' => KitchenAccess::PEOPLE, 'add' => KitchenAccess::ROSTER, 'participation' => KitchenAccess::CREW_PARTICIPATION],
         ));
         $extensions->register(KitchenAccess::APP, 'kampilo.kitchen.contacts.diet', $this->app->make(ContactDietPanel::class));
         $panels->register($this->app->make(KitchenProjectPanel::class));

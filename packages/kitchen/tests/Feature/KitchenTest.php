@@ -19,6 +19,7 @@ use Kampilo\Contracts\ExecutionContext;
 use Kampilo\Contracts\ProjectAppRegistry;
 use Kampilo\Kitchen\DietDetails;
 use Kampilo\Kitchen\KitchenAccess;
+use Kampilo\Projects\CrewAccess;
 use Kampilo\Projects\ProjectRecords;
 use Kampilo\Projects\ProjectRoles;
 use PragmaRX\Google2FA\Google2FA;
@@ -48,7 +49,7 @@ final class KitchenTest extends TestCase
         parent::setUp();
         $this->withoutVite();
         $this->permissions = ['core.permissions.manage', 'core.contacts.create', 'core.contacts.edit', 'core.contacts.lookup', 'core.contacts.view', 'core.notifications.read',
-            ProjectRecords::READ, ProjectRecords::MANAGE, ProjectRecords::MANAGE_TYPES, KitchenAccess::ROLES, KitchenAccess::DELEGATE, KitchenAccess::CONTACT_READ,
+            ProjectRecords::READ, ProjectRecords::MANAGE, ProjectRecords::MANAGE_TYPES, CrewAccess::READ, CrewAccess::MANAGE, 'core.groups.view', KitchenAccess::ROLES, KitchenAccess::DELEGATE, KitchenAccess::CONTACT_READ,
             KitchenAccess::CONTACT_WRITE, KitchenAccess::SUBSTANCES, KitchenAccess::RETENTION, KitchenAccess::RECIPES];
         $this->travelTo(CarbonImmutable::parse('2027-07-01T10:00:00Z'));
         $this->tenant = Organisation::query()->create(['name' => 'Vereniging keukenproef']);
@@ -997,6 +998,127 @@ final class KitchenTest extends TestCase
             ->assertJsonPath('people.0.name', 'Noor Voorbeeldkind');
     }
 
+    public function test_crew_addition_is_idempotent_and_does_not_assign_login_or_project_role(): void
+    {
+        $headers = $this->adminToken();
+        $api = $this->api();
+        $first = $this->person('Robin', $headers);
+        $second = $this->person('Robin', $headers);
+        $role = $this->group($this->admin, []);
+        $databaseRole = DB::table('organisation_roles')->where('public_id', $role)->value('id');
+        $databaseContact = DB::table('contacts')->where('public_id', $first)->value('id');
+        DB::table('contact_group_assignments')->insert(['organisation_id' => $this->tenant->id,
+            'contact_id' => $databaseContact, 'role_id' => $databaseRole, 'created_at' => now(), 'updated_at' => now()]);
+        $base = $api.'/projects/'.$this->project.'/crew';
+        $this->getJson($base.'/candidates?group='.$role, $headers)->assertOk()->assertJsonPath('items.0.id', $first);
+        $this->postJson($base.'/preview', ['rows' => [['name' => 'Robin Voorbeeldkind'], ['contactId' => $first], ['contactId' => $first]],
+            'apps' => [KitchenAccess::APP]], $headers)->assertOk()->assertJsonPath('rows.0.status', 'invalid')
+            ->assertJsonCount(2, 'rows.0.matches')->assertJsonPath('rows.1.status', 'new')->assertJsonPath('rows.2.status', 'duplicate');
+        $payload = ['contacts' => [$first, $first, $second], 'apps' => [KitchenAccess::APP]];
+        $this->postJson($base.'/participants', $payload, $headers)->assertNoContent();
+        $this->postJson($base.'/participants', $payload, $headers)->assertNoContent();
+        $this->assertDatabaseCount('project_crew', 2);
+        $this->assertDatabaseCount('project_crew_apps', 2);
+        $this->assertDatabaseMissing('memberships', ['organisation_id' => $this->tenant->id, 'contact_id' => $databaseContact]);
+
+        $records = app(ProjectRecords::class);
+        $context = $this->ctx($this->admin);
+        $type = $records->saveType($context, ['name' => 'Weekend', 'app_ids' => []]);
+        $other = $records->create($context, ['name' => 'Weekend', 'type_id' => $type, 'starts_on' => '2027-07-16', 'ends_on' => '2027-07-18',
+            'status' => 'active', 'submission_id' => (string) Str::uuid()]);
+        $otherCrew = '/api/v1/organisations/'.$this->tenant->id.'/projects/'.$other.'/crew';
+        $this->postJson($otherCrew.'/participants', ['contacts' => [$first], 'apps' => []], $headers)->assertNoContent();
+        $this->assertDatabaseCount('project_crew', 3);
+        $this->assertDatabaseCount('project_crew_apps', 2);
+
+        $participant = (string) DB::table('project_crew')->where('project_id', $this->project)->where('contact_id', $first)->value('public_id');
+        $this->patchJson($base.'/participation', ['app' => KitchenAccess::APP, 'enabled' => false,
+            'items' => [['id' => $participant, 'version' => 1]]], $headers)->assertNoContent();
+        $this->postJson($base.'/participants', $payload, $headers)->assertNoContent();
+        $this->assertDatabaseHas('project_crew_apps', ['participant_id' => $participant, 'enabled' => false]);
+        $this->assertDatabaseHas('project_crew', ['project_id' => $other, 'contact_id' => $first, 'version' => 1]);
+        $this->patchJson($base.'/participants/'.$participant.'/archive', ['version' => 1, 'archived' => true], $headers)->assertConflict();
+        $this->patchJson($base.'/participants/'.$participant.'/archive', ['version' => 2, 'archived' => true], $headers)->assertNoContent();
+        $this->assertDatabaseHas('project_crew_apps', ['participant_id' => $participant, 'enabled' => false]);
+        $this->patchJson($base.'/participants/'.$participant.'/archive', ['version' => 3, 'archived' => false], $headers)->assertNoContent();
+        $this->assertDatabaseHas('project_crew', ['public_id' => $participant, 'archived_at' => null, 'version' => 4]);
+
+        $viewer = $this->token($this->viewer, [KitchenAccess::OPEN, KitchenAccess::TOTALS]);
+        $this->getJson($base, $viewer)->assertForbidden();
+        $this->postJson($base.'/participants', $payload, $viewer)->assertForbidden();
+        $this->actingAs($this->viewer)->get('/organisations/'.$this->tenant->id.'/kitchen/projects/'.$this->project.'/crew')->assertForbidden();
+        $this->getJson($base.'?app=kampilo.project-finance', $headers)->assertForbidden();
+        $this->patchJson($base.'/participation', ['app' => KitchenAccess::APP, 'enabled' => true, 'items' => [['id' => $participant, 'version' => 4]]], $viewer)->assertForbidden();
+
+        $otherOrg = Organisation::query()->create(['name' => 'Andere Crew-vereniging']);
+        $this->getJson(str_replace($this->tenant->id, $otherOrg->id, $base), $headers)->assertUnauthorized();
+        $deny = $this->group($this->admin, []);
+        $denyId = DB::table('organisation_roles')->where('public_id', $deny)->value('id');
+        DB::table('role_permissions')->insert(['organisation_id' => $this->tenant->id, 'role_id' => $denyId,
+            'permission' => KitchenAccess::PEOPLE, 'effect' => 'DENY']);
+        $this->getJson($base, $headers)->assertForbidden();
+        DB::table('role_permissions')->where('role_id', $denyId)->delete();
+        DB::table('project_apps')->where('project_id', $this->project)->where('app_id', KitchenAccess::APP)->update(['enabled' => false]);
+        $this->getJson($base, $headers)->assertForbidden();
+        $this->assertDatabaseCount('project_crew_apps', 2);
+        DB::table('project_apps')->where('project_id', $this->project)->where('app_id', KitchenAccess::APP)->update(['enabled' => true]);
+        $this->getJson($base, $headers)->assertOk()->assertJsonPath('appTotal', 1);
+        $this->assertDatabaseHas('project_crew_apps', ['participant_id' => $participant, 'enabled' => false]);
+    }
+
+    public function test_crew_and_extras_drive_reports_and_recipe_scaling_without_overwriting_manual_counts(): void
+    {
+        $headers = $this->adminToken();
+        $api = $this->api();
+        $base = $api.'/projects/'.$this->project;
+        $date = '2027-07-12';
+        $day = '?date='.$date;
+        $dinner = $day.'&time=dinner';
+        $lunch = $day.'&time=lunch';
+        $report = $api.'/reports/servings/'.$this->project;
+        $this->putJson($base.'/diners/count', ['ordinary' => 24, 'version' => 0], $headers)->assertNoContent();
+        $this->putJson($base.'/diners/count', ['date' => $date, 'time' => 'dinner', 'ordinary' => 31, 'version' => 0], $headers)->assertNoContent();
+        $this->putJson($base.'/diners/count', ['date' => $date, 'time' => 'lunch', 'ordinary' => 0, 'version' => 0], $headers)->assertNoContent();
+        $contacts = [];
+        for ($i = 1; $i <= 97; $i++) {
+            $contacts[] = $this->person('Crew '.chr(65 + intdiv($i, 26)).chr(65 + $i % 26), $headers);
+        }
+        $this->postJson($base.'/crew/participants', ['contacts' => $contacts, 'apps' => [KitchenAccess::APP]], $headers)->assertNoContent();
+        $this->getJson($report, $headers)->assertOk()->assertJsonPath('counts.total', 24);
+        $this->getJson($report.$dinner, $headers)->assertOk()->assertJsonPath('counts.total', 31);
+        $this->getJson($report.$lunch, $headers)->assertOk()->assertJsonPath('counts.total', 0);
+        $settings = $base.'/crew-meals';
+        $this->putJson($settings.'/extras', ['amount' => 3, 'version' => 0], $headers)->assertNoContent();
+        $change = ['mode' => 'crew-extra', 'version' => 1, 'links' => []];
+        $preview = $this->postJson($settings.'/preview', $change, $headers)->assertOk()->json('preview');
+        $this->putJson($settings.'/mode', $change + ['preview' => $preview], $headers)->assertNoContent();
+        $this->getJson($report.$dinner, $headers)->assertOk()->assertJsonPath('counts.total', 100);
+        $participant = (string) DB::table('project_crew')->where('project_id', $this->project)->where('contact_id', $contacts[0])->value('public_id');
+        $this->putJson($settings.'/attendance', ['participant' => $participant, 'date' => $date, 'present' => true, 'version' => 2], $headers)->assertNoContent();
+        $this->putJson($settings.'/attendance', ['participant' => $participant, 'date' => $date, 'time' => 'dinner', 'present' => false, 'version' => 3], $headers)->assertNoContent();
+        $this->getJson($report.$dinner, $headers)->assertOk()->assertJsonPath('counts.total', 99);
+        $this->getJson($report.$lunch, $headers)->assertOk()->assertJsonPath('counts.total', 100);
+        $this->getJson($base.'/day'.$day, $headers)->assertOk()->assertJsonPath('rows.3.counts.total', 99);
+        $this->getJson($api.'/reports/dietary-needs/'.$this->project.$dinner, $headers)
+            ->assertOk()->assertJsonCount(96, 'people')->assertJsonMissing(['contactId' => $contacts[0]]);
+        $recipe = (string) Str::uuid7();
+        $this->putJson($api.'/recipes/'.$recipe, ['name' => 'Rijst', 'preparation' => 'Kook.', 'baseServings' => 2, 'version' => 0,
+            'ingredients' => [['name' => 'Rijst', 'amount' => '100', 'unit' => 'g']]], $headers)->assertCreated();
+        $this->putJson($base.'/menu/dishes/'.Str::uuid7(), ['date' => $date, 'time' => 'dinner', 'recipe' => $recipe,
+            'recipeVersion' => 1, 'fixed' => null, 'version' => 0], $headers)->assertNoContent();
+        $this->getJson($base.'/menu/print'.$dinner, $headers)->assertOk()->assertJsonPath('sheet.dishes.0.portions', 99);
+        $this->assertDatabaseCount('project_crew', 97);
+        $this->assertDatabaseCount('kitchen_eaters', 0);
+        $this->assertDatabaseHas('kitchen_crew_attendance', ['participant_id' => $participant, 'meal' => $date.':dinner', 'present' => false]);
+
+        $manual = ['mode' => 'manual', 'version' => 4, 'links' => []];
+        $preview = $this->postJson($settings.'/preview', $manual, $headers)->assertOk()->json('preview');
+        $this->putJson($settings.'/mode', $manual + ['preview' => $preview], $headers)->assertNoContent();
+        $this->getJson($report, $headers)->assertOk()->assertJsonPath('counts.total', 24);
+        $this->getJson($report.$dinner, $headers)->assertOk()->assertJsonPath('counts.total', 31);
+        $this->getJson($report.$lunch, $headers)->assertOk()->assertJsonPath('counts.total', 0);
+    }
+
     private function grantArchiveNames(): void
     {
         $updated = DB::table('project_role_definitions')->where('organisation_id', $this->tenant->id)
@@ -1051,7 +1173,7 @@ final class KitchenTest extends TestCase
     {
         return $this->token($this->admin, [...$this->permissions, KitchenAccess::OPEN, KitchenAccess::TOTALS, KitchenAccess::COUNTS,
             KitchenAccess::NAMES, KitchenAccess::EDIT, KitchenAccess::REPORT_NAMES, KitchenAccess::ARCHIVE,
-            KitchenAccess::PEOPLE, KitchenAccess::ROSTER, KitchenAccess::ATTENDANCE, KitchenAccess::MENU, KitchenAccess::PLAN], true);
+            KitchenAccess::PEOPLE, KitchenAccess::ROSTER, KitchenAccess::ATTENDANCE, KitchenAccess::CREW_PARTICIPATION, KitchenAccess::MENU, KitchenAccess::PLAN], true);
     }
 
     /** @param list<string> $permissions

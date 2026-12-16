@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use Kampilo\Kitchen\Cookbook;
 use Kampilo\Kitchen\Http\KitchenController;
+use Kampilo\Kitchen\Http\KitchenCrewController;
 use Kampilo\Kitchen\Http\KitchenDayController;
 use Kampilo\Kitchen\Http\KitchenMenuController;
 use Kampilo\Kitchen\Http\KitchenPurchasesController;
@@ -15,6 +16,13 @@ foreach (['web', 'api'] as $transport) {
                 Route::get('/', [KitchenController::class, 'home'])->name('home');
             }
             Route::get('/projects/{project}/diners', [KitchenController::class, 'show'])->whereUuid('project')->name('diners.show');
+            Route::prefix('/projects/{project}/crew-meals')->whereUuid('project')->name('crew-meals.')->group(function (): void {
+                Route::get('/', [KitchenCrewController::class, 'index'])->name('index');
+                Route::post('/preview', [KitchenCrewController::class, 'preview'])->name('preview');
+                Route::put('/mode', [KitchenCrewController::class, 'mode'])->name('mode');
+                Route::put('/extras', [KitchenCrewController::class, 'extras'])->name('extras');
+                Route::put('/attendance', [KitchenCrewController::class, 'attendance'])->name('attendance');
+            });
             Route::prefix('/projects/{project}/day')->whereUuid('project')->name('day.')->group(function (): void {
                 Route::get('/', [KitchenDayController::class, 'index'])->name('index');
                 Route::get('/roster', [KitchenDayController::class, 'roster'])->name('roster');

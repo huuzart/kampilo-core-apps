@@ -21,6 +21,7 @@ final class Diners
         private DietDetails $details,
         private KitchenRetention $retention,
         private MutationRecorder $audit,
+        private CrewMeals $crew,
     ) {}
 
     /** @return ServingCounts */
@@ -33,16 +34,20 @@ final class Diners
      * @param  list<string>  $meals
      * @return array<string,ServingCounts>
      */
-    public function servingsFor(ExecutionContext $context, ProjectRef $project, array $meals, bool $previewRoster = false): array
+    public function servingsFor(ExecutionContext $context, ProjectRef $project, array $meals, bool $previewRoster = false, bool $forceManual = false): array
     {
         if ($meals === []) {
             return [];
+        }
+        $mode = $this->crew->settings($context, $project)['mode'];
+        if (! $forceManual && ! $previewRoster && $mode !== 'manual') {
+            return $this->crew->totals($context, $project, $meals, $mode, $this->expired($project));
         }
         $range = [min($meals), max($meals)];
         $counts = $this->counts($context, $project->id)
             ->where(fn (Builder $query) => $query->whereBetween('meal', $range)->orWhere('meal', 'default'))->get()->keyBy('meal');
         $default = (int) ($counts->get('default')->ordinary ?? 0);
-        $roster = $previewRoster || $this->usesRoster($context, $project->id);
+        $roster = $previewRoster || (! $forceManual && $this->usesRoster($context, $project->id));
         $expired = $this->expired($project);
         $base = ['ordinary' => 0, 'vegi' => 0, 'needs' => 0, 'undecided' => 0, 'children' => 0];
         $people = [];
@@ -108,7 +113,7 @@ final class Diners
 
     public function usesRoster(ExecutionContext $context, string $project): bool
     {
-        return $this->sources($context, $project)->exists();
+        return ! $this->crew->settings($context, $project)['confirmed'] && $this->sources($context, $project)->exists();
     }
 
     public function activateRoster(ExecutionContext $context, string $id): void
@@ -120,6 +125,7 @@ final class Diners
             $this->access->project($context, $id, KitchenAccess::ATTENDANCE);
             $this->access->project($context, $id, KitchenAccess::PEOPLE);
             abort_if($this->expired($project), 404);
+            abort_if($this->crew->settings($context, $project)['confirmed'], 409, 'crew_kitchen_mode_changed');
             if ($this->usesRoster($context, $id)) {
                 return;
             }
@@ -149,6 +155,9 @@ final class Diners
         if ($this->expired($project)) {
             return [];
         }
+        if ($contact === null && $this->crew->settings($context, $project)['mode'] !== 'manual') {
+            return $this->crew->names($context, $project, $meal);
+        }
         $query = $presentOnly ? $this->attending($context, $project->id, $meal, $this->usesRoster($context, $project->id)) : $this->eaters($context, $project->id);
         if ($contact !== null) {
             $query->where('contact_id', $contact);
@@ -177,6 +186,9 @@ final class Diners
         if ($this->expired($project)) {
             return [];
         }
+        if ($this->crew->settings($context, $project)['mode'] !== 'manual') {
+            return $this->crew->dayRoster($context, $project, $date);
+        }
         $meals = array_map(fn (string $time): string => Meal::key($project, $date, $time), array_keys(Meal::DAY_TIMES));
         $overrides = DB::table('kitchen_eater_meals')->where('organisation_id', $context->organisationId)->where('project_id', $project->id)
             ->whereIn('meal', $meals)->get()->groupBy('eater_id');
@@ -203,6 +215,9 @@ final class Diners
         if ($this->expired($project)) {
             return [];
         }
+        if ($this->crew->settings($context, $project)['mode'] !== 'manual') {
+            return $this->crew->names($context, $project, $meal, $category);
+        }
         $ids = $this->attending($context, $project->id, $meal, $this->usesRoster($context, $project->id))->get()
             ->filter(fn (stdClass $row): bool => match ($category) {
                 'children' => (bool) $row->child && $this->category($row) !== 'ordinary',
@@ -216,6 +231,10 @@ final class Diners
     public function ordinaryChildren(ExecutionContext $context, ProjectRef $project, string $meal): ?int
     {
         if ($this->expired($project)) {
+            return null;
+        }
+
+        if ($this->crew->settings($context, $project)['mode'] !== 'manual') {
             return null;
         }
 
@@ -234,7 +253,7 @@ final class Diners
         DB::transaction(function () use ($context, $id, $date, $changes): void {
             DietDetails::lock($context);
             $project = $this->access->project($context, $id, KitchenAccess::COUNTS);
-            abort_if($this->usesRoster($context, $id), 409, 'kitchen_roster_active');
+            abort_if($this->usesRoster($context, $id) || $this->crew->settings($context, $project)['mode'] !== 'manual', 409, 'kitchen_roster_active');
             $rows = $this->counts($context, $id);
             foreach ($changes as ['time' => $time, 'ordinary' => $value, 'version' => $version]) {
                 $meal = Meal::key($project, $date, $time);

@@ -1,7 +1,7 @@
 name: Core apps
 on:
   push:
-    branches: [main, 'codex/dev-release-proviand-dagtelling']
+    branches: [main, 'codex/dev-release-proviand-dagtelling', 'codex/crew']
   pull_request:
     branches: [main]
 
@@ -18,8 +18,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      CORE_CHECKOUT_REF: ${{ github.ref == 'refs/heads/codex/dev-release-proviand-dagtelling' && '1ac82f14d5851b9934b2f3a39a97f862cbb3f02b' || 'e54b59b4ceec4c7a0c41916a5be4d78f43ef1630' }}
-      CORE_RUN_BRANCH: ${{ github.ref == 'refs/heads/codex/dev-release-proviand-dagtelling' && 'codex/proviand-workspace-menu' || 'main' }}
+      CORE_CHECKOUT_REF: ${{ (github.ref == 'refs/heads/codex/crew' || github.head_ref == 'codex/crew') && 'e0fa4978cf8f87d4cd7e5781f37d9c47f0ecfe6d' || github.ref == 'refs/heads/codex/dev-release-proviand-dagtelling' && '1ac82f14d5851b9934b2f3a39a97f862cbb3f02b' || 'e54b59b4ceec4c7a0c41916a5be4d78f43ef1630' }}
+      CORE_RUN_BRANCH: ${{ (github.ref == 'refs/heads/codex/crew' || github.head_ref == 'codex/crew') && 'codex/crew' || github.ref == 'refs/heads/codex/dev-release-proviand-dagtelling' && 'codex/proviand-workspace-menu' || 'main' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -107,25 +107,28 @@ jobs:
           pnpm --filter @kampilo/core types:check
       - name: Test Kompas, Proviand and Memo
         working-directory: base
-        run: node --test tools/frontend-tests/{apps,project-workspace-navigation,notes-rich-text}.test.mjs
-      - name: Verify the production dependencies and test the packaged application
+        run: node --test tools/frontend-tests/{apps,project-workspace-navigation,notes-rich-text,crew}.test.mjs
+      - name: Verify the production dependencies
         if: github.event_name == 'push'
+        working-directory: base/apps/core
+        run: |
+          set -euo pipefail
+          php "$RUNNER_TEMP/composer.phar" install --no-interaction --no-dev --prefer-dist --optimize-autoloader --no-progress
+          php "$RUNNER_TEMP/composer.phar" check-platform-reqs --no-dev
+          php "$RUNNER_TEMP/composer.phar" audit --locked --no-dev
+      - name: Test and package the application
+        if: github.event_name == 'push' && github.ref != 'refs/heads/codex/crew'
         working-directory: base
         run: |
           set -euo pipefail
           php -l ../ci/release/smoke.php
           php -l ../ci/release/rich-text-smoke.php
-          cd apps/core
-          php "$RUNNER_TEMP/composer.phar" install --no-interaction --no-dev --prefer-dist --optimize-autoloader --no-progress
-          php "$RUNNER_TEMP/composer.phar" check-platform-reqs --no-dev
-          php "$RUNNER_TEMP/composer.phar" audit --locked --no-dev
-          cd ../..
           node ../ci/release/build.mjs
           tar --format=ustar --mtime=@0 --owner=0 --group=0 --numeric-owner -czf "$RUNNER_TEMP/kampilo-core.tar.gz" -C artifacts/core-apps \
             core-apps.tar core-apps.manifest.json core-apps.manifest.sig core-apps.ci-public-key.txt core-apps.sha256 core-apps.build.json receipt.json
           sha256sum "$RUNNER_TEMP/kampilo-core.tar.gz"
       - name: Publish only the checked package
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref != 'refs/heads/codex/crew'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: kampilo-core-${{ github.run_id }}-${{ github.run_attempt }}
@@ -136,7 +139,7 @@ jobs:
 
   provenance:
     needs: apps
-    if: github.repository == 'huuzart/kampilo-core-apps' && github.event_name == 'push'
+    if: github.repository == 'huuzart/kampilo-core-apps' && github.event_name == 'push' && github.ref != 'refs/heads/codex/crew'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:

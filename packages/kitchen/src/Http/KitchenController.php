@@ -76,7 +76,7 @@ final class KitchenController
         return $this->screen($request, 'index', $data + [
             'project' => ['id' => $project->id, 'name' => $project->name, 'startsOn' => $project->startsOn, 'endsOn' => $project->endsOn, 'archived' => $archive],
             'mode' => $mode, 'date' => $input['date'] ?? null, 'time' => $input['time'] ?? null, 'times' => Meal::TIMES,
-            'canCount' => $canCount && $data['counts']['source'] === 'legacy', 'canEdit' => $canEdit && ! $data['counts']['expired'],
+            'canCount' => $canCount && $data['counts']['source'] === 'legacy', 'canEdit' => $canEdit && ! $data['counts']['expired'] && ! str_starts_with($data['counts']['source'], 'crew'),
             'canLookup' => $canEdit && $this->authorization->allows($context, 'core', 'core.contacts.lookup'),
             'substances' => $canEdit ? array_values($this->substances->catalog($context)) : [],
         ], $project);

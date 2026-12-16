@@ -34,6 +34,7 @@
         "kitchen.people.read",
         "kitchen.roster.manage",
         "kitchen.attendance.manage",
+        "kitchen.crew.participation",
         "kitchen.menu.read",
         "kitchen.menu.plan",
         "kitchen.recipes.manage",
@@ -41,6 +42,11 @@
         "kitchen.purchases.standards.manage"
     ],
     "operations": [
+        "kitchen.crew-meals.index",
+        "kitchen.crew-meals.preview",
+        "kitchen.crew-meals.mode",
+        "kitchen.crew-meals.extras",
+        "kitchen.crew-meals.attendance",
         "kitchen.diners.show",
         "kitchen.diners.count",
         "kitchen.diners.save",

@@ -87,6 +87,7 @@ type Props = {
     menuView: string | null;
     menuTime: string | null;
     rosterActive: boolean;
+    crewSettingsUrl?: string | null;
     expired: boolean;
     substances: Substance[];
 };
@@ -941,6 +942,11 @@ export default function Day(props: Props) {
                 <>
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <h2 className="font-semibold">{project.name}</h2>
+                        {props.crewSettingsUrl && (
+                            <Button asChild variant="outline">
+                                <Link href={props.crewSettingsUrl}>Eters tellen</Link>
+                            </Button>
+                        )}
                         {canMenu && menuContext && (
                             <Button asChild variant="outline">
                                 <Link

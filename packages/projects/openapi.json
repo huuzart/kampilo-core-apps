@@ -3,7 +3,7 @@
   "info": {
     "title": "Kampilo Kompas",
     "version": "0.1.0",
-    "description": "Tenantgebonden projecten, soorten en geplande appdeelname. De werkapps krijgen in deze versie geen routes of projectrechten."
+    "description": "Tenantgebonden projecten, projectsoorten, appdeelname en Crew-deelnemers."
   },
   "security": [
     {
@@ -11,6 +11,1580 @@
     }
   ],
   "paths": {
+    "/api/v1/organisations/{organisation}/projects/{project}/crew": {
+      "parameters": [
+        {
+          "name": "organisation",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "projects.crew.list",
+        "summary": "Bekijk deelnemers van het project",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "app",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "participation",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "in",
+                "out"
+              ]
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "nullable": true
+            }
+          },
+          {
+            "name": "archived",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Geslaagd",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "contactId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "archived": {
+                            "type": "boolean"
+                          },
+                          "available": {
+                            "type": "boolean"
+                          },
+                          "apps": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "startsOn": {
+                            "type": "string",
+                            "format": "date",
+                            "nullable": true
+                          },
+                          "endsOn": {
+                            "type": "string",
+                            "format": "date",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "appTotal": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "nullable": true
+                    },
+                    "next": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "activeApp": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "apps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "change": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "canAdd": {
+                      "type": "boolean"
+                    },
+                    "canProject": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Onvoldoende rechten"
+          },
+          "404": {
+            "description": "Onbekend in deze organisatie of app"
+          },
+          "409": {
+            "description": "Verlopen versie of gearchiveerd project"
+          },
+          "422": {
+            "description": "Ongeldige invoer"
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/projects/{project}/crew/candidates": {
+      "parameters": [
+        {
+          "name": "organisation",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "projects.crew.candidates",
+        "summary": "Zoek personen, groepen en eerdere deelnemers",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "people",
+                "groups"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "previous",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Geslaagd",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "next": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Onvoldoende rechten"
+          },
+          "404": {
+            "description": "Onbekend in deze organisatie of app"
+          },
+          "409": {
+            "description": "Verlopen versie of gearchiveerd project"
+          },
+          "422": {
+            "description": "Ongeldige invoer"
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/projects/{project}/crew/preview": {
+      "parameters": [
+        {
+          "name": "organisation",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "projects.crew.preview",
+        "summary": "Controleer de selectie of importregels",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "apps": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 50
+                  },
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "contactId": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "maxItems": 500
+                  }
+                },
+                "required": [
+                  "apps",
+                  "rows"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Geslaagd",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "row": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "contactId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "new",
+                              "existing",
+                              "duplicate",
+                              "invalid"
+                            ]
+                          },
+                          "matches": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Onvoldoende rechten"
+          },
+          "404": {
+            "description": "Onbekend in deze organisatie of app"
+          },
+          "409": {
+            "description": "Verlopen versie of gearchiveerd project"
+          },
+          "422": {
+            "description": "Ongeldige invoer"
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/projects/{project}/crew/participants": {
+      "parameters": [
+        {
+          "name": "organisation",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "projects.crew.add",
+        "summary": "Voeg geselecteerde personen toe",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contacts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "maxItems": 500
+                  },
+                  "apps": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 50
+                  }
+                },
+                "required": [
+                  "contacts",
+                  "apps"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Geslaagd"
+          },
+          "403": {
+            "description": "Onvoldoende rechten"
+          },
+          "404": {
+            "description": "Onbekend in deze organisatie of app"
+          },
+          "409": {
+            "description": "Verlopen versie of gearchiveerd project"
+          },
+          "422": {
+            "description": "Ongeldige invoer"
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/projects/{project}/crew/participation": {
+      "parameters": [
+        {
+          "name": "organisation",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "projects.crew.participation",
+        "summary": "Wijzig deelname aan een app",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "app": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version"
+                      ]
+                    },
+                    "maxItems": 250
+                  }
+                },
+                "required": [
+                  "app",
+                  "enabled",
+                  "items"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Geslaagd"
+          },
+          "403": {
+            "description": "Onvoldoende rechten"
+          },
+          "404": {
+            "description": "Onbekend in deze organisatie of app"
+          },
+          "409": {
+            "description": "Verlopen versie of gearchiveerd project"
+          },
+          "422": {
+            "description": "Ongeldige invoer"
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/projects/{project}/crew/participants/{participant}/archive": {
+      "parameters": [
+        {
+          "name": "organisation",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "participant",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "projects.crew.archive",
+        "summary": "Archiveer of herstel een deelnemer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "archived": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "version",
+                  "archived"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Geslaagd"
+          },
+          "403": {
+            "description": "Onvoldoende rechten"
+          },
+          "404": {
+            "description": "Onbekend in deze organisatie of app"
+          },
+          "409": {
+            "description": "Verlopen versie of gearchiveerd project"
+          },
+          "422": {
+            "description": "Ongeldige invoer"
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/projects/{project}/crew/participants/{participant}/period": {
+      "parameters": [
+        {
+          "name": "organisation",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "participant",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "projects.crew.period",
+        "summary": "Wijzig de aanwezigheidsperiode",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "startsOn": {
+                    "type": "string",
+                    "format": "date",
+                    "nullable": true
+                  },
+                  "endsOn": {
+                    "type": "string",
+                    "format": "date",
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "version",
+                  "startsOn",
+                  "endsOn"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Geslaagd"
+          },
+          "403": {
+            "description": "Onvoldoende rechten"
+          },
+          "404": {
+            "description": "Onbekend in deze organisatie of app"
+          },
+          "409": {
+            "description": "Verlopen versie of gearchiveerd project"
+          },
+          "422": {
+            "description": "Ongeldige invoer"
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/{source}/projects/{project}/crew": {
+      "parameters": [
+        {
+          "name": "organisation",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "source",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "projects.crew.workspace.list",
+        "summary": "Bekijk deelnemers van het project",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "app",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "participation",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "in",
+                "out"
+              ]
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "nullable": true
+            }
+          },
+          {
+            "name": "archived",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Geslaagd",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "contactId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "archived": {
+                            "type": "boolean"
+                          },
+                          "available": {
+                            "type": "boolean"
+                          },
+                          "apps": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "startsOn": {
+                            "type": "string",
+                            "format": "date",
+                            "nullable": true
+                          },
+                          "endsOn": {
+                            "type": "string",
+                            "format": "date",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "appTotal": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "nullable": true
+                    },
+                    "next": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "activeApp": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "apps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "change": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "canAdd": {
+                      "type": "boolean"
+                    },
+                    "canProject": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Onvoldoende rechten"
+          },
+          "404": {
+            "description": "Onbekend in deze organisatie of app"
+          },
+          "409": {
+            "description": "Verlopen versie of gearchiveerd project"
+          },
+          "422": {
+            "description": "Ongeldige invoer"
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/{source}/projects/{project}/crew/candidates": {
+      "parameters": [
+        {
+          "name": "organisation",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "source",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "projects.crew.workspace.candidates",
+        "summary": "Zoek personen, groepen en eerdere deelnemers",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "people",
+                "groups"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "previous",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Geslaagd",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "next": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Onvoldoende rechten"
+          },
+          "404": {
+            "description": "Onbekend in deze organisatie of app"
+          },
+          "409": {
+            "description": "Verlopen versie of gearchiveerd project"
+          },
+          "422": {
+            "description": "Ongeldige invoer"
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/{source}/projects/{project}/crew/preview": {
+      "parameters": [
+        {
+          "name": "organisation",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "source",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "projects.crew.workspace.preview",
+        "summary": "Controleer de selectie of importregels",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "apps": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 50
+                  },
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "contactId": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "maxItems": 500
+                  }
+                },
+                "required": [
+                  "apps",
+                  "rows"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Geslaagd",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "row": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "contactId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "new",
+                              "existing",
+                              "duplicate",
+                              "invalid"
+                            ]
+                          },
+                          "matches": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Onvoldoende rechten"
+          },
+          "404": {
+            "description": "Onbekend in deze organisatie of app"
+          },
+          "409": {
+            "description": "Verlopen versie of gearchiveerd project"
+          },
+          "422": {
+            "description": "Ongeldige invoer"
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/{source}/projects/{project}/crew/participants": {
+      "parameters": [
+        {
+          "name": "organisation",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "source",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "projects.crew.workspace.add",
+        "summary": "Voeg geselecteerde personen toe",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contacts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "maxItems": 500
+                  },
+                  "apps": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 50
+                  }
+                },
+                "required": [
+                  "contacts",
+                  "apps"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Geslaagd"
+          },
+          "403": {
+            "description": "Onvoldoende rechten"
+          },
+          "404": {
+            "description": "Onbekend in deze organisatie of app"
+          },
+          "409": {
+            "description": "Verlopen versie of gearchiveerd project"
+          },
+          "422": {
+            "description": "Ongeldige invoer"
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/{source}/projects/{project}/crew/participation": {
+      "parameters": [
+        {
+          "name": "organisation",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "source",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "projects.crew.workspace.participation",
+        "summary": "Wijzig deelname aan een app",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "app": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version"
+                      ]
+                    },
+                    "maxItems": 250
+                  }
+                },
+                "required": [
+                  "app",
+                  "enabled",
+                  "items"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Geslaagd"
+          },
+          "403": {
+            "description": "Onvoldoende rechten"
+          },
+          "404": {
+            "description": "Onbekend in deze organisatie of app"
+          },
+          "409": {
+            "description": "Verlopen versie of gearchiveerd project"
+          },
+          "422": {
+            "description": "Ongeldige invoer"
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/{source}/projects/{project}/crew/participants/{participant}/archive": {
+      "parameters": [
+        {
+          "name": "organisation",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "source",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "participant",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "projects.crew.workspace.archive",
+        "summary": "Archiveer of herstel een deelnemer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "archived": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "version",
+                  "archived"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Geslaagd"
+          },
+          "403": {
+            "description": "Onvoldoende rechten"
+          },
+          "404": {
+            "description": "Onbekend in deze organisatie of app"
+          },
+          "409": {
+            "description": "Verlopen versie of gearchiveerd project"
+          },
+          "422": {
+            "description": "Ongeldige invoer"
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/{source}/projects/{project}/crew/participants/{participant}/period": {
+      "parameters": [
+        {
+          "name": "organisation",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "source",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "participant",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "projects.crew.workspace.period",
+        "summary": "Wijzig de aanwezigheidsperiode",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "startsOn": {
+                    "type": "string",
+                    "format": "date",
+                    "nullable": true
+                  },
+                  "endsOn": {
+                    "type": "string",
+                    "format": "date",
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "version",
+                  "startsOn",
+                  "endsOn"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Geslaagd"
+          },
+          "403": {
+            "description": "Onvoldoende rechten"
+          },
+          "404": {
+            "description": "Onbekend in deze organisatie of app"
+          },
+          "409": {
+            "description": "Verlopen versie of gearchiveerd project"
+          },
+          "422": {
+            "description": "Ongeldige invoer"
+          }
+        }
+      }
+    },
     "/api/v1/organisations/{organisation}/projects": {
       "parameters": [
         {

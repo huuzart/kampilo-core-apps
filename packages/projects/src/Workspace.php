@@ -22,12 +22,18 @@ final class Workspace implements ProjectWorkspace
         private ProjectRoles $roles,
         private ProjectRecords $records,
         private ProjectRoleDefinitions $definitions,
+        private CrewAccess $crew,
     ) {}
 
     /** @return array{items:list<ProjectRef>,next:?string} */
     public function projects(ExecutionContext $context, ProjectApp $app, ?string $after = null): array
     {
-        return $this->roles->navigationProjects($context, $app, array_values(array_unique(array_column($this->routes($app), 'action'))), $after);
+        $actions = array_column($this->routes($app), 'action');
+        if ($app->crew !== null) {
+            $actions[] = $app->crew['read'];
+        }
+
+        return $this->roles->navigationProjects($context, $app, array_values(array_unique($actions)), $after);
     }
 
     /** @return array{reason:'role'|'empty'|'page',assignmentUrl:?string} */
@@ -59,6 +65,10 @@ final class Workspace implements ProjectWorkspace
             }
         }
 
+        if ($app->crew !== null) {
+            return $this->crew->open($context, $project, $app->slug);
+        }
+
         abort(403, 'project_action_forbidden');
     }
 
@@ -76,6 +86,10 @@ final class Workspace implements ProjectWorkspace
         $groups = array_fill_keys([...array_keys($app->menuGroups), 'reports'], []);
         $links = [];
         $destinations = $project === null || $project->archived ? [] : $this->destinations($context, $app, $project->id, $route);
+        if ($project !== null && $project->archived && $app->crew !== null
+            && $this->crew->permits(fn () => $this->crew->open($context, $project->id, $app->slug))) {
+            $destinations[] = $this->link('Crew', $this->crewUrl($context, $project->id, $app->slug), $route === 'project-workspace.crew') + ['group' => 'work'];
+        }
         if ($project === null || $destinations !== []) {
             $links[] = $this->link($project === null ? 'Projecten' : 'Overzicht', $home,
                 in_array($route, ['project-workspace.index', 'project-workspace.show'], true));
@@ -117,7 +131,10 @@ final class Workspace implements ProjectWorkspace
         $switches = [];
         if ($project !== null) {
             foreach ($this->projects($context, $app)['items'] as $candidate) {
-                $switches[] = $this->link($candidate->name, route('project-workspace.show', $parameters + ['project' => $candidate->id], false), $candidate->id === $project->id);
+                $url = $route === 'project-workspace.crew' && $this->crew->permits(fn () => $this->crew->open($context, $candidate->id, $app->slug))
+                    ? $this->crewUrl($context, $candidate->id, $app->slug)
+                    : route('project-workspace.show', $parameters + ['project' => $candidate->id], false);
+                $switches[] = $this->link($candidate->name, $url, $candidate->id === $project->id);
             }
         }
 
@@ -135,7 +152,10 @@ final class Workspace implements ProjectWorkspace
         $index = route('projects.index', $parameters, false);
         $switches = [];
         if ($project !== null) {
-            $target = $route === 'projects.apps' ? 'projects.apps' : 'projects.show';
+            $target = match ($route) {
+                'projects.apps', 'projects.crew' => $route,
+                default => 'projects.show',
+            };
             foreach ($this->records->listing($context, 1, false)['items'] as $candidate) {
                 $switches[] = $this->link((string) $candidate['name'], route($target, $parameters + ['project' => $candidate['public_id']], false), $candidate['public_id'] === $project->id);
             }
@@ -144,7 +164,10 @@ final class Workspace implements ProjectWorkspace
         return [
             'name' => 'Kompas',
             'links' => [$this->link('Projectoverzicht', $index, $route === 'projects.index' && ! $archive),
-                $this->link('Archief', route('projects.index', $parameters + ['view' => 'archive'], false), $route === 'projects.index' && $archive)],
+                $this->link('Archief', route('projects.index', $parameters + ['view' => 'archive'], false), $route === 'projects.index' && $archive),
+                ...($project !== null && $this->crew->permits(fn () => $this->crew->open($context, $project->id, CrewAccess::KOMPAS))
+                    ? [$this->link('Crew', $this->crewUrl($context, $project->id, CrewAccess::KOMPAS), $route === 'projects.crew')] : []),
+            ],
             'configuration' => [$this->link('Projectsoorten', route('projects.types', $parameters, false), in_array($route, ['projects.types', 'projects.create-type', 'projects.edit-type'], true))],
             'reports' => [],
             ...$this->selection($context, $project, $switches, $index),
@@ -178,6 +201,15 @@ final class Workspace implements ProjectWorkspace
         return ['project' => $project, 'switches' => $switches, 'projectIndex' => $index, 'projectApps' => $apps, 'projectAccessHelp' => $help];
     }
 
+    public function crewUrl(ExecutionContext $context, string $project, string $source): string
+    {
+        $parameters = ['organisation' => $context->organisationId, 'project' => $project];
+
+        return $source === CrewAccess::KOMPAS
+            ? route('projects.crew', $parameters, false)
+            : route('project-workspace.crew', $parameters + ['source' => $source], false);
+    }
+
     private function assignmentUrl(ExecutionContext $context, ProjectApp $app, ProjectRef $project): string
     {
         return route('project-roles.web.configuration', [
@@ -204,6 +236,11 @@ final class Workspace implements ProjectWorkspace
                 $links[] = $this->link($destination['label'], route($route, ['organisation' => $context->organisationId, 'project' => $project], false), $route === $currentRoute)
                     + ['group' => $destination['group']];
             }
+        }
+
+        if ($app->crew !== null && $this->allowedProject($context, $app, $project, $app->crew['read']) !== null) {
+            $links[] = $this->link('Crew', $this->crewUrl($context, $project, $app->slug), $currentRoute === 'project-workspace.crew')
+                + ['group' => 'work'];
         }
 
         return $links;

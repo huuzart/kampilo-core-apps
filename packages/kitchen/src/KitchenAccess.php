@@ -37,6 +37,8 @@ final class KitchenAccess
 
     public const ROSTER = 'kitchen.roster.manage';
 
+    public const CREW_PARTICIPATION = 'kitchen.crew.participation';
+
     public const ATTENDANCE = 'kitchen.attendance.manage';
 
     public const MENU = 'kitchen.menu.read';
