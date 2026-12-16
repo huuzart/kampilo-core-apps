@@ -16,7 +16,7 @@ Vanuit Proviand neemt een nieuwe deelnemer standaard deel aan Proviand. Vanuit K
 
 Vul in **Eters** één totaal in per eetmoment, inclusief speciale porties. Proviand verdeelt dat totaal volgens de aanwezige Crew-deelnemers en hun gegevens in Connect. Iemand zonder speciale portie verhoogt het ingevoerde totaal niet.
 
-Vink in **Crew** aan wie deelneemt aan Proviand. Beheer allergieën en intoleranties op de contactfiche in **Connect**. De keuzelijst staat onder **Instellingen → Basislijsten**. Een aanwezige deelnemer met zowel een vegi-keuze als een bevestigde intolerantie telt één keer onder **Intoleranties**.
+Vink in **Crew** aan wie deelneemt aan Proviand. Beheer eetwensen, allergieën en intoleranties op de contactfiche in **Connect**. Daar geef je ook vegetarisch of veganistisch aan. De keuzelijst staat onder **Instellingen → Basislijsten**. Een aanwezige deelnemer met zowel een vegi-keuze als een bevestigde intolerantie telt één keer onder **Intoleranties**.
 
 Proviand respecteert de aanwezigheidsperiode uit Crew. Open **Afwezigheid** bij een Crew-eter, kies de datum en vervolgens **Hele dag** of één eetmoment. Een hele dag afwezig haalt de deelnemer uit alle tellingen die dag. Bij één gemiste maaltijd blijven de overige eetmomenten gelden. Het menu, het keukenblad en de receptporties voor de aankooplijst gebruiken dezelfde aantallen.
 

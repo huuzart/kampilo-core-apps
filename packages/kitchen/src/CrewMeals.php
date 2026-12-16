@@ -49,6 +49,17 @@ final class CrewMeals
         }, $people));
     }
 
+    /** @return list<array{id:string,contactId:string,startsOn:?string,endsOn:?string,name:string}> */
+    public function attendancePeople(ExecutionContext $context, ProjectRef $project): array
+    {
+        $people = $this->participants($context, $project);
+        $contacts = $this->contacts->people($context, array_column($people, 'contactId'));
+
+        return array_map(static fn (array $person): array => $person + [
+            'name' => $contacts[$person['contactId']]->displayName ?? 'Contact niet meer beschikbaar',
+        ], $people);
+    }
+
     /** @return array<string,array<string,bool>> */
     public function choices(ExecutionContext $context, ProjectRef $project): array
     {

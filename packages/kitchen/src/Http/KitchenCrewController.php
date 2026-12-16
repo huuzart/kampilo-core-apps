@@ -29,18 +29,19 @@ final class KitchenCrewController
         $context = $this->context($request);
         $ref = $this->project($context, $project);
         $canAttend = $this->access->permitsProject($context, $ref, KitchenAccess::ATTENDANCE);
+        $api = $request->routeIs('kitchen.api.*');
+        $people = $api ? $this->crew->people($context, $ref) : $this->crew->attendancePeople($context, $ref);
         $data = [
             'project' => $ref->jsonSerialize() + ['startsOn' => $ref->startsOn, 'endsOn' => $ref->endsOn],
-            'people' => $this->crew->people($context, $ref),
-            'canEdit' => $this->access->permitsProject($context, $ref, KitchenAccess::EDIT)
-                && $this->access->permitsOrganisation($context, KitchenAccess::CONTACT_READ),
+            'people' => $people,
             'canAttend' => $canAttend,
             'attendanceVersion' => $this->crew->settings($context, $ref)['version'],
             'choices' => (object) ($canAttend ? $this->crew->choices($context, $ref) : []),
             'times' => Meal::TIMES,
         ];
-        if ($request->routeIs('kitchen.api.*')) {
-            return response()->json($data, 200, ['Cache-Control' => 'private, no-store']);
+        if ($api) {
+            return response()->json($data + ['canEdit' => $this->access->permitsProject($context, $ref, KitchenAccess::EDIT)
+                && $this->access->permitsOrganisation($context, KitchenAccess::CONTACT_READ)], 200, ['Cache-Control' => 'private, no-store']);
         }
         Inertia::encryptHistory();
 
@@ -55,7 +56,7 @@ final class KitchenCrewController
     {
         $context = $this->context($request);
         $input = $request->validate([
-            'category' => ['present', 'nullable', $request->routeIs('kitchen.api.*') ? 'in:vegi,needs' : 'in:vegi'],
+            'category' => ['present', 'nullable', 'in:vegi,needs'],
             'version' => ['required', 'integer', 'min:0'],
         ]);
         DB::transaction(function () use ($context, $project, $participant, $input): void {

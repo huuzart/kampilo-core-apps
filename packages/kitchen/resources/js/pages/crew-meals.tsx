@@ -9,9 +9,6 @@ import { KitchenScreen } from "./shared";
 type Person = {
   id: string;
   name: string;
-  selection: "vegi" | "needs" | null;
-  version: number;
-  automatic: boolean;
   startsOn: string | null;
   endsOn: string | null;
 };
@@ -19,7 +16,6 @@ type Props = {
   organisation: { id: string; name: string };
   project: { id: string; name: string; startsOn: string; endsOn: string };
   people: Person[];
-  canEdit: boolean;
   canAttend: boolean;
   attendanceVersion: number;
   choices: Record<string, Record<string, boolean>>;
@@ -33,7 +29,6 @@ export default function CrewMeals({
   organisation,
   project,
   people,
-  canEdit,
   canAttend,
   attendanceVersion,
   choices,
@@ -52,12 +47,12 @@ export default function CrewMeals({
   const dayAbsent = Boolean(date && time && choices[participant]?.[date] === false);
   const projectPath = "/organisations/" + organisation.id + "/kitchen/projects/" + project.id;
 
-  async function save(suffix: string, values: Record<string, unknown>) {
+  async function saveAttendanceChoice(values: Record<string, unknown>) {
     setBusy(true);
     setError("");
     try {
-      await kitchenRequest(path + suffix, "PUT", values);
-      router.reload({ onSuccess: () => setSaved(suffix === "/attendance"), onFinish: () => setBusy(false) });
+      await kitchenRequest(path + "/attendance", "PUT", values);
+      router.reload({ onSuccess: () => setSaved(true), onFinish: () => setBusy(false) });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "De wijziging kon niet worden bewaard.");
       setBusy(false);
@@ -68,7 +63,7 @@ export default function CrewMeals({
     event.preventDefault();
     const value = new FormData(event.currentTarget).get("present");
     setSaved(false);
-    void save("/attendance", {
+    void saveAttendanceChoice({
       participant,
       date: date || null,
       time: time || null,
@@ -80,8 +75,8 @@ export default function CrewMeals({
   return (
     <KitchenScreen
       organisation={organisation}
-      title="Crew-eters"
-      description="Connect bepaalt de intoleranties. Hier regel je de deelname per eetmoment en kan je een vegiportie plannen."
+      title="Afwezigheden"
+      description="Regel afwezigheid van Crew-deelnemers per dag of eetmoment. Eetwensen staan op de contactfiche in Connect."
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-semibold">{project.name}</h2>
@@ -104,7 +99,6 @@ export default function CrewMeals({
             <li className="flex flex-wrap items-center justify-between gap-3 p-3" key={person.id}>
               <div>
                 <p className="font-medium">{person.name}</p>
-                {person.automatic && <p className="text-sm text-muted-foreground">Automatisch uit Connect</p>}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {canAttend && (
@@ -122,21 +116,6 @@ export default function CrewMeals({
                   >
                     Afwezigheid
                   </Button>
-                )}
-                {person.selection !== "needs" && (
-                  <select
-                    aria-label={"Maaltijdtype voor " + person.name}
-                    className={selectClass}
-                    value={person.selection ?? ""}
-                    disabled={!canEdit || busy}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      void save("/people/" + person.id, { category: value || null, version: person.version });
-                    }}
-                  >
-                    <option value="">Geen aparte portie</option>
-                    <option value="vegi">Vegi</option>
-                  </select>
                 )}
               </div>
             </li>

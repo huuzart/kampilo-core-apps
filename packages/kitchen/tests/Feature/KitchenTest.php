@@ -1181,6 +1181,8 @@ final class KitchenTest extends TestCase
         ]])->assertUnprocessable();
         $this->putJson($project.'/day/people/'.$contact, [])->assertNotFound();
         $this->get($project.'/day/details?date='.$date.'&time=dinner&category=needs')->assertNotFound();
+        $this->get($project.'/crew-meals')->assertInertia(fn (Assert $page) => $page->component('kitchen/crew-meals')
+            ->where('people.0.name', 'Lotte')->missing('people.0.category')->missing('canEdit'));
         $this->putJson($project.'/diners/people/'.$contact, [])->assertNotFound();
         $this->putJson($api.'/projects/'.$this->project.'/diners/people/'.$contact, [
             'revision' => null, 'child' => false, 'useContact' => false,
