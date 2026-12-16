@@ -106,7 +106,7 @@ test("Crew shows the current project, correct app totals, and the original app r
   assert.equal(document.querySelectorAll('[role="switch"]').length, 1);
   assert.match(
     document.querySelector("#crew-participation-help").textContent,
-    /Dit bepaalt wie meetelt/u,
+    /Dit bepaalt wie deelneemt aan de app/u,
   );
   assert.doesNotMatch(html, /Uit project halen|Kas/u);
 

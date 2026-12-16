@@ -43,9 +43,7 @@
     ],
     "operations": [
         "kitchen.crew-meals.index",
-        "kitchen.crew-meals.preview",
-        "kitchen.crew-meals.mode",
-        "kitchen.crew-meals.extras",
+        "kitchen.crew-meals.preference",
         "kitchen.crew-meals.attendance",
         "kitchen.diners.show",
         "kitchen.diners.count",

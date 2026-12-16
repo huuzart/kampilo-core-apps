@@ -1071,7 +1071,7 @@ final class KitchenTest extends TestCase
         $this->assertDatabaseHas('project_crew_apps', ['participant_id' => $participant, 'enabled' => false]);
     }
 
-    public function test_crew_and_extras_drive_reports_and_recipe_scaling_without_overwriting_manual_counts(): void
+    public function test_only_marked_crew_adds_portions_and_connect_intolerances_take_priority(): void
     {
         $headers = $this->adminToken();
         $api = $this->api();
@@ -1084,51 +1084,56 @@ final class KitchenTest extends TestCase
         $this->putJson($base.'/diners/count', ['ordinary' => 24, 'version' => 0], $headers)->assertNoContent();
         $this->putJson($base.'/diners/count', ['date' => $date, 'time' => 'dinner', 'ordinary' => 31, 'version' => 0], $headers)->assertNoContent();
         $this->putJson($base.'/diners/count', ['date' => $date, 'time' => 'lunch', 'ordinary' => 0, 'version' => 0], $headers)->assertNoContent();
-        $contacts = [];
-        for ($i = 1; $i <= 97; $i++) {
-            $id = (string) Str::uuid7();
-            $contact = DB::table('contacts')->insertGetId([
-                'organisation_id' => $this->tenant->id, 'public_id' => $id,
-                'first_name' => 'Crew', 'last_name' => 'Voorbeeld '.$i, 'locale' => 'nl',
-                'version' => 1, 'created_at' => now(), 'updated_at' => now(),
-            ]);
-            app(CatalogProfiles::class)->initializePerson($this->tenant->id, (int) $contact);
-            $contacts[] = $id;
-        }
-        $this->postJson($base.'/crew/participants', ['contacts' => $contacts, 'apps' => [KitchenAccess::APP]], $headers)->assertNoContent();
+
+        $ordinary = $this->person('Alex', $headers);
+        $vegi = $this->person('Robin', $headers);
+        $intolerance = $this->person('Mila', $headers);
+        $outside = $this->person('Sas', $headers);
+        $this->putJson($api.'/contacts/'.$intolerance.'/diet', ['revision' => null, 'wishes' => ['vegetarian'],
+            'needs' => [['substance' => 'milk', 'type' => 'intolerance']]], $headers)->assertNoContent();
+        $this->postJson($base.'/crew/participants', ['contacts' => [$ordinary, $vegi, $intolerance], 'apps' => [KitchenAccess::APP]], $headers)->assertNoContent();
+        $this->postJson($base.'/crew/participants', ['contacts' => [$outside], 'apps' => []], $headers)->assertNoContent();
+
         $this->getJson($report, $headers)->assertOk()->assertJsonPath('counts.total', 24);
         $this->getJson($report.$dinner, $headers)->assertOk()->assertJsonPath('counts.total', 31);
         $this->getJson($report.$lunch, $headers)->assertOk()->assertJsonPath('counts.total', 0);
+
+        $participants = DB::table('project_crew')->where('project_id', $this->project)->pluck('public_id', 'contact_id');
         $settings = $base.'/crew-meals';
-        $this->putJson($settings.'/extras', ['amount' => 3, 'version' => 0], $headers)->assertNoContent();
-        $change = ['mode' => 'crew-extra', 'version' => 1, 'links' => []];
-        $preview = $this->postJson($settings.'/preview', $change, $headers)->assertOk()->json('preview');
-        $this->putJson($settings.'/mode', $change + ['preview' => $preview], $headers)->assertNoContent();
-        $this->getJson($report.$dinner, $headers)->assertOk()->assertJsonPath('counts.total', 100);
-        $participant = (string) DB::table('project_crew')->where('project_id', $this->project)->where('contact_id', $contacts[0])->value('public_id');
-        $this->putJson($settings.'/attendance', ['participant' => $participant, 'date' => $date, 'present' => true, 'version' => 2], $headers)->assertNoContent();
-        $this->putJson($settings.'/attendance', ['participant' => $participant, 'date' => $date, 'time' => 'dinner', 'present' => false, 'version' => 3], $headers)->assertNoContent();
-        $this->getJson($report.$dinner, $headers)->assertOk()->assertJsonPath('counts.total', 99);
-        $this->getJson($report.$lunch, $headers)->assertOk()->assertJsonPath('counts.total', 100);
-        $this->getJson($base.'/day'.$day, $headers)->assertOk()->assertJsonPath('rows.3.counts.total', 99);
-        $this->getJson($api.'/reports/dietary-needs/'.$this->project.$dinner, $headers)
-            ->assertOk()->assertJsonCount(96, 'people')->assertJsonMissing(['contactId' => $contacts[0]]);
+        $this->getJson($settings, $headers)->assertOk()->assertJsonCount(3, 'people');
+        $this->putJson($settings.'/people/'.$participants[$outside], ['category' => 'vegi', 'version' => 0], $headers)->assertNotFound();
+        $this->putJson($settings.'/people/'.$participants[$vegi], ['category' => 'needs', 'version' => 0], $headers)->assertUnprocessable();
+        $this->putJson($settings.'/people/'.$participants[$vegi], ['category' => 'vegi', 'version' => 0], $headers)->assertNoContent();
+        $this->putJson($settings.'/people/'.$participants[$intolerance], ['category' => 'vegi', 'version' => 0], $headers)->assertNoContent();
+        $this->putJson($settings.'/people/'.$participants[$vegi], ['category' => null, 'version' => 0], $headers)->assertConflict();
+        $this->getJson($report.$dinner, $headers)->assertOk()->assertJsonPath('counts.ordinary', 31)
+            ->assertJsonPath('counts.vegi', 1)->assertJsonPath('counts.needs', 1)->assertJsonPath('counts.total', 33);
+        $this->getJson($report.$lunch, $headers)->assertOk()->assertJsonPath('counts.ordinary', 0)->assertJsonPath('counts.total', 2);
+        $this->getJson($api.'/reports/dietary-needs/'.$this->project.$lunch, $headers)->assertOk()->assertJsonCount(2, 'people')
+            ->assertJsonMissing(['contactId' => $ordinary])->assertJsonFragment(['substance' => 'milk', 'name' => 'Melk', 'type' => 'intolerance']);
+        $this->getJson($base.'/day/details'.$lunch.'&category=needs', $headers)
+            ->assertOk()->assertJsonCount(1, 'people')->assertJsonPath('people.0.contactId', $intolerance);
+
+        $participant = (string) $participants[$vegi];
+        $this->putJson($settings.'/attendance', ['participant' => $participant, 'date' => $date, 'present' => true, 'version' => 0], $headers)->assertNoContent();
+        $this->putJson($settings.'/attendance', ['participant' => $participant, 'date' => $date, 'time' => 'dinner', 'present' => false, 'version' => 1], $headers)->assertNoContent();
+        $this->getJson($base.'/day'.$day, $headers)->assertOk()->assertJsonPath('rows.3.counts.total', 32);
+        $this->getJson($report.$lunch, $headers)->assertOk()->assertJsonPath('counts.total', 2);
         $recipe = (string) Str::uuid7();
         $this->putJson($api.'/recipes/'.$recipe, ['name' => 'Rijst', 'preparation' => 'Kook.', 'baseServings' => 2, 'version' => 0,
             'ingredients' => [['name' => 'Rijst', 'amount' => '100', 'unit' => 'g']]], $headers)->assertCreated();
         $this->putJson($base.'/menu/dishes/'.Str::uuid7(), ['date' => $date, 'time' => 'dinner', 'recipe' => $recipe,
             'recipeVersion' => 1, 'fixed' => null, 'version' => 0], $headers)->assertNoContent();
-        $this->getJson($base.'/menu/print'.$dinner, $headers)->assertOk()->assertJsonPath('sheet.dishes.0.portions', 99);
-        $this->assertDatabaseCount('project_crew', 97);
-        $this->assertDatabaseCount('kitchen_eaters', 0);
-        $this->assertDatabaseHas('kitchen_crew_attendance', ['participant_id' => $participant, 'meal' => $date.':dinner', 'present' => false]);
+        $this->getJson($base.'/menu/print'.$dinner, $headers)->assertOk()->assertJsonPath('sheet.dishes.0.portions', 32);
 
-        $manual = ['mode' => 'manual', 'version' => 4, 'links' => []];
-        $preview = $this->postJson($settings.'/preview', $manual, $headers)->assertOk()->json('preview');
-        $this->putJson($settings.'/mode', $manual + ['preview' => $preview], $headers)->assertNoContent();
+        $this->putJson($settings.'/people/'.$participant, ['category' => null, 'version' => 1], $headers)->assertNoContent();
+        $this->patchJson($base.'/crew/participation', ['app' => KitchenAccess::APP, 'enabled' => false,
+            'items' => [['id' => $participants[$intolerance], 'version' => 1]]], $headers)->assertNoContent();
         $this->getJson($report, $headers)->assertOk()->assertJsonPath('counts.total', 24);
         $this->getJson($report.$dinner, $headers)->assertOk()->assertJsonPath('counts.total', 31);
         $this->getJson($report.$lunch, $headers)->assertOk()->assertJsonPath('counts.total', 0);
+        $this->assertDatabaseCount('project_crew', 4);
+        $this->assertDatabaseCount('kitchen_eaters', 0);
     }
 
     private function grantArchiveNames(): void

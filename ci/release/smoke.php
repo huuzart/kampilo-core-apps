@@ -110,7 +110,7 @@ try {
         $expectedRoutes = match ($directory) {
             'projects' => ['projects.index', 'api.projects.index', 'project-roles.web.team', 'projects.crew', 'project-workspace.crew'],
             'kitchen' => ['kitchen.web.home', 'kitchen.api.diners.show', 'kitchen.web.retention.index',
-                'kitchen.web.day.index', 'kitchen.web.crew-meals.index', 'kitchen.web.menu.index', 'kitchen.web.menu.print', 'kitchen.web.recipes.index', 'kitchen.web.purchases.index', 'kitchen.web.purchases.standards.index'],
+                'kitchen.web.day.index', 'kitchen.web.crew-meals.index', 'kitchen.web.crew-meals.preference', 'kitchen.web.menu.index', 'kitchen.web.menu.print', 'kitchen.web.recipes.index', 'kitchen.web.purchases.index', 'kitchen.web.purchases.standards.index'],
             default => [$directory.'.index', 'api.'.$directory.'.index'],
         };
         $hasRoutes = $app->make('router')->has($expectedRoutes);

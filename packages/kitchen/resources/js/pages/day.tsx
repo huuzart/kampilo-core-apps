@@ -944,7 +944,7 @@ export default function Day(props: Props) {
                         <h2 className="font-semibold">{project.name}</h2>
                         {props.crewSettingsUrl && (
                             <Button asChild variant="outline">
-                                <Link href={props.crewSettingsUrl}>Eters tellen</Link>
+                                <Link href={props.crewSettingsUrl}>Crew-eters</Link>
                             </Button>
                         )}
                         {canMenu && menuContext && (

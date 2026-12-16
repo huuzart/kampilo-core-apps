@@ -33,7 +33,7 @@
             ],
             "get": {
                 "operationId": "kitchen.crew-meals.index",
-                "summary": "Bekijk de telwijze en afwijkingen",
+                "summary": "Bekijk de maaltijdkeuzes van Crew-deelnemers in Proviand",
                 "responses": {
                     "200": {
                         "description": "Geslaagd",
@@ -42,18 +42,6 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "mode": {
-                                            "type": "string",
-                                            "enum": [
-                                                "manual",
-                                                "crew",
-                                                "crew-extra"
-                                            ]
-                                        },
-                                        "version": {
-                                            "type": "integer",
-                                            "minimum": 0
-                                        },
                                         "project": {
                                             "type": "object",
                                             "properties": {
@@ -77,146 +65,51 @@
                                                     },
                                                     "name": {
                                                         "type": "string"
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        "extras": {
-                                            "type": "object"
-                                        },
-                                        "choices": {
-                                            "type": "object"
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Onvoldoende rechten"
-                    },
-                    "404": {
-                        "description": "Onbekend in deze organisatie of app"
-                    },
-                    "409": {
-                        "description": "Verlopen versie of gearchiveerd project"
-                    },
-                    "422": {
-                        "description": "Ongeldige invoer"
-                    }
-                }
-            }
-        },
-        "/api/v1/organisations/{organisation}/kitchen/projects/{project}/crew-meals/preview": {
-            "parameters": [
-                {
-                    "name": "organisation",
-                    "in": "path",
-                    "required": true,
-                    "schema": {
-                        "type": "string",
-                        "format": "uuid"
-                    }
-                },
-                {
-                    "name": "project",
-                    "in": "path",
-                    "required": true,
-                    "schema": {
-                        "type": "string",
-                        "format": "uuid"
-                    }
-                }
-            ],
-            "post": {
-                "operationId": "kitchen.crew-meals.preview",
-                "summary": "Vergelijk de huidige en voorgestelde telling",
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "mode": {
-                                        "type": "string",
-                                        "enum": [
-                                            "manual",
-                                            "crew",
-                                            "crew-extra"
-                                        ]
-                                    },
-                                    "version": {
-                                        "type": "integer",
-                                        "minimum": 0
-                                    },
-                                    "links": {
-                                        "type": "array",
-                                        "items": {
-                                            "type": "object",
-                                            "properties": {
-                                                "participant": {
-                                                    "type": "string",
-                                                    "format": "uuid"
-                                                },
-                                                "eater": {
-                                                    "type": "string",
-                                                    "format": "uuid"
-                                                }
-                                            },
-                                            "required": [
-                                                "participant",
-                                                "eater"
-                                            ]
-                                        },
-                                        "maxItems": 500
-                                    }
-                                },
-                                "required": [
-                                    "mode",
-                                    "version",
-                                    "links"
-                                ]
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Geslaagd",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "preview": {
-                                            "type": "string"
-                                        },
-                                        "unlinked": {
-                                            "type": "integer",
-                                            "minimum": 0
-                                        },
-                                        "changed": {
-                                            "type": "array",
-                                            "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "meal": {
-                                                        "type": "string"
                                                     },
-                                                    "before": {
+                                                    "selection": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ],
+                                                        "enum": [
+                                                            "vegi",
+                                                            "needs",
+                                                            null
+                                                        ]
+                                                    },
+                                                    "category": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ],
+                                                        "enum": [
+                                                            "vegi",
+                                                            "needs",
+                                                            null
+                                                        ]
+                                                    },
+                                                    "version": {
                                                         "type": "integer",
                                                         "minimum": 0
                                                     },
-                                                    "after": {
-                                                        "type": "integer",
-                                                        "minimum": 0
-                                                    },
-                                                    "conflict": {
+                                                    "hasIntolerances": {
                                                         "type": "boolean"
                                                     }
                                                 }
                                             }
+                                        },
+                                        "choices": {
+                                            "type": "object"
+                                        },
+                                        "canEdit": {
+                                            "type": "boolean"
+                                        },
+                                        "canAttend": {
+                                            "type": "boolean"
+                                        },
+                                        "attendanceVersion": {
+                                            "type": "integer",
+                                            "minimum": 0
                                         }
                                     }
                                 }
@@ -238,7 +131,7 @@
                 }
             }
         },
-        "/api/v1/organisations/{organisation}/kitchen/projects/{project}/crew-meals/mode": {
+        "/api/v1/organisations/{organisation}/kitchen/projects/{project}/crew-meals/people/{participant}": {
             "parameters": [
                 {
                     "name": "organisation",
@@ -257,11 +150,20 @@
                         "type": "string",
                         "format": "uuid"
                     }
+                },
+                {
+                    "name": "participant",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
                 }
             ],
             "put": {
-                "operationId": "kitchen.crew-meals.mode",
-                "summary": "Bevestig de getoonde telwijziging",
+                "operationId": "kitchen.crew-meals.preference",
+                "summary": "Bewaar de maaltijdkeuze van een Crew-deelnemer",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -269,127 +171,25 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "mode": {
-                                        "type": "string",
+                                    "category": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
                                         "enum": [
-                                            "manual",
-                                            "crew",
-                                            "crew-extra"
+                                            "vegi",
+                                            "needs",
+                                            null
                                         ]
                                     },
                                     "version": {
                                         "type": "integer",
                                         "minimum": 0
-                                    },
-                                    "links": {
-                                        "type": "array",
-                                        "items": {
-                                            "type": "object",
-                                            "properties": {
-                                                "participant": {
-                                                    "type": "string",
-                                                    "format": "uuid"
-                                                },
-                                                "eater": {
-                                                    "type": "string",
-                                                    "format": "uuid"
-                                                }
-                                            },
-                                            "required": [
-                                                "participant",
-                                                "eater"
-                                            ]
-                                        },
-                                        "maxItems": 500
-                                    },
-                                    "preview": {
-                                        "type": "string"
-                                    },
-                                    "acknowledgeUnlinked": {
-                                        "type": "boolean"
                                     }
                                 },
                                 "required": [
-                                    "mode",
-                                    "version",
-                                    "links",
-                                    "preview"
-                                ]
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "204": {
-                        "description": "Geslaagd"
-                    },
-                    "403": {
-                        "description": "Onvoldoende rechten"
-                    },
-                    "404": {
-                        "description": "Onbekend in deze organisatie of app"
-                    },
-                    "409": {
-                        "description": "Verlopen versie of gearchiveerd project"
-                    },
-                    "422": {
-                        "description": "Ongeldige invoer"
-                    }
-                }
-            }
-        },
-        "/api/v1/organisations/{organisation}/kitchen/projects/{project}/crew-meals/extras": {
-            "parameters": [
-                {
-                    "name": "organisation",
-                    "in": "path",
-                    "required": true,
-                    "schema": {
-                        "type": "string",
-                        "format": "uuid"
-                    }
-                },
-                {
-                    "name": "project",
-                    "in": "path",
-                    "required": true,
-                    "schema": {
-                        "type": "string",
-                        "format": "uuid"
-                    }
-                }
-            ],
-            "put": {
-                "operationId": "kitchen.crew-meals.extras",
-                "summary": "Bewaar naamloze extra eters",
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "date": {
-                                        "type": "string",
-                                        "format": "date",
-                                        "nullable": true
-                                    },
-                                    "time": {
-                                        "type": "string"
-                                    },
-                                    "version": {
-                                        "type": "integer",
-                                        "minimum": 0
-                                    },
-                                    "amount": {
-                                        "type": "integer",
-                                        "minimum": 0,
-                                        "nullable": true
-                                    }
-                                },
-                                "required": [
-                                    "version",
-                                    "amount"
+                                    "category",
+                                    "version"
                                 ]
                             }
                         }

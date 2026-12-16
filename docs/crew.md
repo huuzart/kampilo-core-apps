@@ -1,12 +1,12 @@
 # Crew in Kompas en Proviand
 
-Open het project in Kompas of Proviand en kies **Crew**. De projectnaam en je terugweg staan bovenaan. Het eerste getal telt de actieve deelnemers in het project. Kies een app om ook te zien hoeveel deelnemers daarin meetellen.
+Open het project in Kompas of Proviand en kies **Crew**. De projectnaam en je terugweg staan bovenaan. Het eerste getal telt de actieve deelnemers in het project. Kies een app om ook te zien hoeveel deelnemers daarin meedoen.
 
 Met **Personen toevoegen** zoek je in Connect, selecteer je de huidige leden van een groep of neem je personen over uit een toegankelijk vorig project. Via **Nieuw contact in Connect** kun je in een apart tabblad de bestaande contactflow gebruiken. Zoek het nieuwe contact vervolgens op in Crew. Een deelnemer heeft geen account nodig.
 
 Voor CSV en XLSX gebruik je een eerste rij met **Naam**, **Contact-ID** of **Voornaam** en **Achternaam**. CSV accepteert komma’s of puntkomma’s. XLSX gebruikt het eerste werkblad. Je kunt tot 500 regels per keer controleren. Bij gelijke namen kies je de juiste persoons-ID. Het voorbeeld toont nieuwe, bestaande, dubbele en ongeldige regels. Controleer de nieuwe personen en appselectie vóór je bevestigt.
 
-Vanuit Proviand telt een nieuwe deelnemer standaard mee in Proviand. Vanuit Kompas kun je iemand zonder appdeelname toevoegen. De schakelaar bepaalt wie meetelt. Aanmelden, projectrollen en toegangsrechten beheer je via de bestaande beheerfuncties.
+Vanuit Proviand neemt een nieuwe deelnemer standaard deel aan Proviand. Vanuit Kompas kun je iemand zonder appdeelname toevoegen. De schakelaar bepaalt wie aan de app deelneemt. Aanmelden, projectrollen en toegangsrechten beheer je via de bestaande beheerfuncties.
 
 - Via **Uit Proviand halen** stopt de deelname aan Proviand. De deelnemer blijft op de projectlijst.
 - Via **Uit project halen** archiveer je de deelnemer. Een projectbeheerder kan de deelnemer vanuit het Crew-archief herstellen. Eerdere gegevens en koppelingen blijven bewaard.
@@ -14,19 +14,11 @@ Vanuit Proviand telt een nieuwe deelnemer standaard mee in Proviand. Vanuit Komp
 
 ## Eters in Proviand
 
-Kies op **Eters** de knop **Eters tellen**. Voor het wijzigen van de telwijze zijn de Proviand-rechten voor aantallen, de keukenlijst en aanwezigheden nodig.
+Geef gewone eters als aantal in op **Eters**. De dagafwijkingen en een expliciet ingevulde nul blijven gelden. Iemand die gewoon aanwezig is in Crew levert geen extra gewone portie op.
 
-| Telwijze | Berekening |
-| --- | --- |
-| Alleen aantallen | De bestaande projectwaarden en afwijkingen per eetmoment |
-| Alleen Crew | De unieke Crew-deelnemers die meetellen in Proviand en aanwezig zijn |
-| Crew + extra eters | Dezelfde Crew-deelnemers plus de ingestelde naamloze extra’s |
+Vink in **Crew** aan wie deelneemt aan Proviand. Open daarna **Eters → Crew-eters** om een deelnemer op **Vegi** of **Intoleranties** te zetten. **Aanwezig** telt geen aparte portie. De bevoegde keukenploeg ziet de geregistreerde intoleranties en allergieën uit Connect bij de namen in Proviand. Wie als vegi is aangeduid en ook intoleranties of allergieën in Connect heeft telt één keer, bij **Intoleranties**.
 
-Crew toepassen begint met een vergelijking van de aantallen. Een project met een eerder geactiveerde keukenlijst houdt die eerdere berekening tot je een telwijze bevestigt. De oude aantallen, ook expliciete nullen, blijven beschikbaar als je terugschakelt. Naamloze extra’s krijgen hun eigen instelling per project, dag of eetmoment. Een leeg veld neemt de ruimere instelling over. Een ingevulde nul telt expliciet als nul.
-
-Een aanwezigheidsperiode bepaalt eerst of iemand die dag kan meetellen. Vervolgens wint de keuze op het eetmoment van de dagkeuze en de standaard. Een expliciete uitsluiting op het avondmaal blijft dus gelden wanneer de persoon die dag verder wel mee-eet.
-
-Voeg een voedingsregistratie toe via Eters. Proviand koppelt een benoemde keukenregistratie pas na bevestiging aan dezelfde Connect-persoons-ID. Een bevoegde beheerder ziet welke registraties nog geen match hebben. De bestaande Proviand-rechten blijven gelden voor voedingsnoden en namenrapporten. De telwijze geldt ook voor het menu, keukenblad en de receptporties die de aankooplijst gebruikt.
+Proviand respecteert de aanwezigheidsperiode uit Crew en eventuele afwijkingen bij **Aanwezigheid per eetmoment**. Een uitsluiting op een eetmoment wint van de dagstandaard. Het menu, het keukenblad en de receptporties voor de aankooplijst gebruiken dezelfde aantallen.
 
 ## Contract voor appbouwers
 

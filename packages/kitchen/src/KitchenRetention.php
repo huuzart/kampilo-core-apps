@@ -75,10 +75,16 @@ final class KitchenRetention
         $rows = $kind === 'project' ? $this->projects($organisation)
             : DB::table('kitchen_contact_diets')->where('organisation_id', $organisation);
         if ($kind === 'project') {
-            $rows->whereExists(fn (Builder $eaters) => $eaters->from('kitchen_eaters')
-                ->whereColumn('kitchen_eaters.organisation_id', 'kitchen_project_retention.organisation_id')
-                ->whereColumn('kitchen_eaters.project_id', 'kitchen_project_retention.project_id')
-                ->where('kitchen_eaters.expires_on', '>', self::today()));
+            $rows->where(fn (Builder $projects) => $projects
+                ->whereExists(fn (Builder $eaters) => $eaters->from('kitchen_eaters')
+                    ->whereColumn('kitchen_eaters.organisation_id', 'kitchen_project_retention.organisation_id')
+                    ->whereColumn('kitchen_eaters.project_id', 'kitchen_project_retention.project_id')
+                    ->where('kitchen_eaters.expires_on', '>', self::today()))
+                ->orWhereExists(fn (Builder $preferences) => $preferences->from('kitchen_crew_preferences')
+                    ->whereColumn('kitchen_crew_preferences.organisation_id', 'kitchen_project_retention.organisation_id')
+                    ->whereColumn('kitchen_crew_preferences.project_id', 'kitchen_project_retention.project_id')
+                    ->whereNotNull('kitchen_crew_preferences.category')
+                    ->where('kitchen_crew_preferences.expires_on', '>', self::today())));
         }
 
         return $rows->where('expires_on', '>', self::today())->where('expires_on', '<=', self::warningCeiling());
@@ -86,8 +92,10 @@ final class KitchenRetention
 
     private function reDatePeople(string $organisation, string $project, string $expiry): void
     {
-        DB::table('kitchen_eaters')->where('organisation_id', $organisation)->where('project_id', $project)
-            ->where('expires_on', '>', self::today())->update(['expires_on' => $expiry]);
+        foreach (['kitchen_eaters', 'kitchen_crew_preferences'] as $table) {
+            DB::table($table)->where('organisation_id', $organisation)->where('project_id', $project)
+                ->where('expires_on', '>', self::today())->update(['expires_on' => $expiry]);
+        }
     }
 
     private function projects(string $organisation): Builder
@@ -102,6 +110,8 @@ final class KitchenRetention
         $contact = DB::table('kitchen_contact_diets')->where('expires_on', '<=', $today)->orderBy('expires_on')->limit(1000)->delete();
         $eaters = DB::table('kitchen_eaters')->where('expires_on', '<=', $today)->orderBy('expires_on')->limit(1000)->delete();
 
-        return $contact + $eaters;
+        $preferences = DB::table('kitchen_crew_preferences')->where('expires_on', '<=', $today)->orderBy('expires_on')->limit(1000)->delete();
+
+        return $contact + $eaters + $preferences;
     }
 }

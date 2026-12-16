@@ -210,8 +210,8 @@ function CrewPage(props: Props) {
               defaultValue={filters.participation ?? "all"}
             >
               <option value="all">Iedereen</option>
-              <option value="in">Telt mee</option>
-              <option value="out">Telt niet mee</option>
+              <option value="in">Doet mee</option>
+              <option value="out">Doet niet mee</option>
             </select>
           </label>
         )}
@@ -247,7 +247,7 @@ function CrewPage(props: Props) {
       {app?.change && !archived && (
         <>
           <p id="crew-participation-help" className="text-sm text-muted-foreground">
-            Dit bepaalt wie meetelt. Je geeft hiermee geen toegang.
+            Dit bepaalt wie deelneemt aan de app. Je geeft hiermee geen toegang.
           </p>
           {checked.length > 0 && (
             <div className="flex flex-wrap gap-2">
@@ -261,7 +261,7 @@ function CrewPage(props: Props) {
                   )
                 }
               >
-                Selectie laten meetellen
+                Selectie laten deelnemen
               </Button>
               <Button
                 disabled={busy}
@@ -336,7 +336,7 @@ function CrewPage(props: Props) {
                       }
                       onChange={(event) => update([person], event.target.checked)}
                     />
-                    Telt mee in {app.name}
+                    Doet mee in {app.name}
                   </label>
                 )}
                 {props.canProject && !person.archived && (

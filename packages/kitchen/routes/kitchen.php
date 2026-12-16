@@ -18,9 +18,7 @@ foreach (['web', 'api'] as $transport) {
             Route::get('/projects/{project}/diners', [KitchenController::class, 'show'])->whereUuid('project')->name('diners.show');
             Route::prefix('/projects/{project}/crew-meals')->whereUuid('project')->name('crew-meals.')->group(function (): void {
                 Route::get('/', [KitchenCrewController::class, 'index'])->name('index');
-                Route::post('/preview', [KitchenCrewController::class, 'preview'])->name('preview');
-                Route::put('/mode', [KitchenCrewController::class, 'mode'])->name('mode');
-                Route::put('/extras', [KitchenCrewController::class, 'extras'])->name('extras');
+                Route::put('/people/{participant}', [KitchenCrewController::class, 'preference'])->whereUuid('participant')->name('preference');
                 Route::put('/attendance', [KitchenCrewController::class, 'attendance'])->name('attendance');
             });
             Route::prefix('/projects/{project}/day')->whereUuid('project')->name('day.')->group(function (): void {

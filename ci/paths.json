@@ -28,6 +28,7 @@
   "packages/kitchen/database/migrations/2026_12_15_090000_create_kitchen_purchases.php",
   "packages/kitchen/database/migrations/2026_12_15_110000_project_scope_kitchen_purchase_standards.php",
   "packages/kitchen/database/migrations/2026_12_16_100000_create_kitchen_crew_meals.php",
+  "packages/kitchen/database/migrations/2026_12_16_110000_create_kitchen_crew_preferences.php",
   "packages/kitchen/manifest.json",
   "packages/kitchen/openapi.json",
   "packages/kitchen/phpunit.xml",

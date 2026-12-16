@@ -37,6 +37,21 @@ final class ContactDiets
     }
 
     /** @param list<string> $contacts
+     * @return array<string,array<string,mixed>>
+     */
+    public function detailsFor(ExecutionContext $context, array $contacts): array
+    {
+        $details = [];
+        foreach (array_chunk($contacts, 250) as $chunk) {
+            foreach ($this->current($context)->whereIn('contact_id', $chunk)->pluck('details', 'contact_id') as $id => $encrypted) {
+                $details[$id] = DietDetails::reveal($encrypted);
+            }
+        }
+
+        return $details;
+    }
+
+    /** @param list<string> $contacts
      * @return array<string,string>
      */
     public function revisions(ExecutionContext $context, array $contacts): array
