@@ -96,7 +96,7 @@ try {
     $helloRoutes = array_values(array_filter($app->make('router')->getRoutes()->getRoutes(), fn ($route): bool => str_starts_with((string) $route->getName(), 'hello.') || str_starts_with((string) $route->getName(), 'api.hello.')));
     $expectedApps = ['notes', 'projects', 'kitchen'];
     $installedApps = $app->make(InstalledApps::class)->all();
-    $expectedPageCount = 25;
+    $expectedPageCount = 27;
     if ($helloRoutes !== [] || is_dir($root.'/packages/hello') || class_exists('Kampilo\\Hello\\HelloServiceProvider')) {
         throw new RuntimeException('RETIRED_APP_IN_ARTIFACT');
     }
@@ -108,9 +108,9 @@ try {
         $class = ucfirst($directory).'ServiceProvider';
         $routes = array_filter($app->make('router')->getRoutes()->getRoutes(), fn ($route): bool => str_starts_with((string) $route->getName(), $directory.'.') || str_starts_with((string) $route->getName(), 'api.'.$directory.'.'));
         $expectedRoutes = match ($directory) {
-            'projects' => ['projects.index', 'api.projects.index', 'project-roles.web.team'],
+            'projects' => ['projects.index', 'api.projects.index', 'project-roles.web.team', 'projects.crew', 'project-workspace.crew'],
             'kitchen' => ['kitchen.web.home', 'kitchen.api.diners.show', 'kitchen.web.retention.index',
-                'kitchen.web.day.index', 'kitchen.web.menu.index', 'kitchen.web.menu.print', 'kitchen.web.recipes.index', 'kitchen.web.purchases.index', 'kitchen.web.purchases.standards.index'],
+                'kitchen.web.day.index', 'kitchen.web.crew-meals.index', 'kitchen.web.menu.index', 'kitchen.web.menu.print', 'kitchen.web.recipes.index', 'kitchen.web.purchases.index', 'kitchen.web.purchases.standards.index'],
             default => [$directory.'.index', 'api.'.$directory.'.index'],
         };
         $hasRoutes = $app->make('router')->has($expectedRoutes);

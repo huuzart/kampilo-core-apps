@@ -11,7 +11,7 @@ import { shouldOmitFromRuntimePayload } from './source-exclusions.mjs';
 
 const repo = process.cwd();
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const releaseRefs = new Set(['refs/heads/main', 'refs/heads/codex/dev-release-proviand-dagtelling']);
+const releaseRefs = new Set(['refs/heads/main', 'refs/heads/codex/dev-release-proviand-dagtelling', 'refs/heads/codex/crew']);
 const runtimeRoots = ['app', 'config', 'contracts', 'routes', 'resources/views', 'database/migrations', 'public', 'vendor'];
 const vendorOmitDirectories = /^(?:tests?|\.git|\.github|\.idea|\.vscode|node_modules|bin|coverage)$/i;
 const vendorOmitFiles = /(?:^\.)|\.(?:map|md|rst|yml|yaml|sh|bat|cmd|ps1|exe|dll|so|dylib|pem|key|p12|pfx|zip|tar|gz|lock)$/i;

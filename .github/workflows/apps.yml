@@ -117,7 +117,7 @@ jobs:
           php "$RUNNER_TEMP/composer.phar" check-platform-reqs --no-dev
           php "$RUNNER_TEMP/composer.phar" audit --locked --no-dev
       - name: Test and package the application
-        if: github.event_name == 'push' && github.ref != 'refs/heads/codex/crew'
+        if: github.event_name == 'push'
         working-directory: base
         run: |
           set -euo pipefail
@@ -128,7 +128,7 @@ jobs:
             core-apps.tar core-apps.manifest.json core-apps.manifest.sig core-apps.ci-public-key.txt core-apps.sha256 core-apps.build.json receipt.json
           sha256sum "$RUNNER_TEMP/kampilo-core.tar.gz"
       - name: Publish only the checked package
-        if: github.event_name == 'push' && github.ref != 'refs/heads/codex/crew'
+        if: github.event_name == 'push'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: kampilo-core-${{ github.run_id }}-${{ github.run_attempt }}
@@ -139,7 +139,7 @@ jobs:
 
   provenance:
     needs: apps
-    if: github.repository == 'huuzart/kampilo-core-apps' && github.event_name == 'push' && github.ref != 'refs/heads/codex/crew'
+    if: github.repository == 'huuzart/kampilo-core-apps' && github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:

@@ -26,6 +26,7 @@ const expectedPages = {
     "show.tsx"
   ],
   "projects": [
+    "crew.tsx",
     "form.tsx",
     "index.tsx",
     "project-roles.tsx",
@@ -39,6 +40,7 @@ const expectedPages = {
   "kitchen": [
     "contact-diet.tsx",
     "contact-panels/kitchen/diet.tsx",
+    "crew-meals.tsx",
     "day-navigation.tsx",
     "day.tsx",
     "diet-fields.tsx",
