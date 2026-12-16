@@ -1,6 +1,5 @@
 import { Head } from '@inertiajs/react';
 import { ContextHelp, SectionHeading } from '@kampilo/ui';
-import { Button } from '@kampilo/ui/components/button';
 import type { ReactNode } from 'react';
 
 export type Organisation = { id: string; name: string };
@@ -26,18 +25,6 @@ export type Diet = {
     otherWish: string | null;
     needs: Need[];
     instruction: string | null;
-};
-export type MealDietPerson = Diet & {
-    name: string;
-    contactId: string;
-    projectInstruction?: string | null;
-};
-
-export const emptyDiet: Diet = {
-    wishes: [],
-    otherWish: null,
-    needs: [],
-    instruction: null,
 };
 export const errorMessage =
     'Opslaan is niet gelukt. Controleer je rechten en laad de laatste versie.';
@@ -113,40 +100,6 @@ export function DietSummary({ diet }: { diet: Diet }) {
                 </p>
             )}
         </div>
-    );
-}
-
-export function MealDietList({
-    people,
-    onEdit,
-}: {
-    people: MealDietPerson[];
-    onEdit?: (contact: string) => void;
-}) {
-    if (people.length === 0) return <p>Geen personen in deze selectie.</p>;
-
-    return (
-        <ul className="divide-y">
-            {people.map((person) => (
-                <li className="py-2" key={person.contactId}>
-                    <strong>{person.name}</strong>
-                    <DietSummary diet={person} />
-                    {person.projectInstruction && (
-                        <p className="break-words whitespace-pre-wrap">
-                            {person.projectInstruction}
-                        </p>
-                    )}
-                    {onEdit && (
-                        <Button
-                            variant="ghost"
-                            onClick={() => onEdit(person.contactId)}
-                        >
-                            Wijzigen
-                        </Button>
-                    )}
-                </li>
-            ))}
-        </ul>
     );
 }
 

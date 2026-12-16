@@ -1,4 +1,4 @@
-import { router, useHttp } from '@inertiajs/react';
+import { Link, router, useHttp } from '@inertiajs/react';
 import { Button } from '@kampilo/ui/components/button';
 import { Card, CardContent } from '@kampilo/ui/components/card';
 import { Input } from '@kampilo/ui/components/input';
@@ -7,7 +7,6 @@ import { useState } from 'react';
 import {
     errorMessage,
     Feedback,
-    kitchen,
     KitchenScreen,
     type Organisation,
     type Substance,
@@ -46,13 +45,17 @@ export default function Substances({
 }) {
     const form = useHttp({ name: '' });
     const [failure, setFailure] = useState<string | null>(null);
-    const base = kitchen(organisation.id) + '/configuration/substances';
+    const settings = '/organisations/' + organisation.id + '/settings';
+    const base = settings + '/basislijsten/voedingsstoffen';
     return (
         <KitchenScreen
             organisation={organisation}
-            title="Allergenen en stoffen"
-            description="Voeg een stof toe die vervolgens in Connect en Proviand gekozen kan worden. Oude koppelingen blijven leesbaar na archivering van de stof."
+            title="Allergenen en intoleranties"
+            description="Beheer de stoffen die je op contactfiches in Connect kan aanduiden. Gearchiveerde stoffen blijven leesbaar op bestaande fiches."
         >
+            <Button asChild variant="outline" className="w-fit">
+                <Link href={settings}>Terug naar Instellingen</Link>
+            </Button>
             <Card>
                 <CardContent className="space-y-5">
                     <form

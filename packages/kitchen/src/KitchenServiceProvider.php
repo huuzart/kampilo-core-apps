@@ -11,7 +11,6 @@ use Kampilo\Contracts\PermissionRegistry;
 use Kampilo\Contracts\ProjectApp;
 use Kampilo\Contracts\ProjectAppRegistry;
 use Kampilo\Contracts\ProjectDatesChanged;
-use Kampilo\Contracts\ProjectPanelRegistry;
 use Kampilo\Contracts\WorkspaceNotices;
 
 final class KitchenServiceProvider extends ServiceProvider
@@ -20,7 +19,6 @@ final class KitchenServiceProvider extends ServiceProvider
         PermissionRegistry $permissions,
         ProjectAppRegistry $apps,
         ContactExtensionRegistry $extensions,
-        ProjectPanelRegistry $panels,
         WorkspaceNotices $notices,
     ): void {
         TrimStrings::except(['preparationRichText.*']);
@@ -70,19 +68,16 @@ final class KitchenServiceProvider extends ServiceProvider
                 'kitchen.web.purchases.standards.index' => ['label' => 'Standaardaankopen', 'action' => KitchenAccess::PURCHASES, 'group' => 'purchases',
                     'requires' => [KitchenAccess::MENU, KitchenAccess::TOTALS]],
                 'kitchen.web.reports.servings' => ['label' => 'Aantallen per maaltijd', 'action' => KitchenAccess::TOTALS, 'group' => 'reports'],
-                'kitchen.web.reports.dietary-needs' => ['label' => 'Voedingsnoden met namen', 'action' => KitchenAccess::REPORT_NAMES, 'group' => 'reports',
-                    'requires' => [KitchenAccess::TOTALS, KitchenAccess::PEOPLE, KitchenAccess::NAMES]],
             ],
             [
-                'kitchen.web.substances.index' => ['label' => 'Allergenen en stoffen', 'action' => KitchenAccess::SUBSTANCES],
                 'kitchen.web.retention.index' => ['label' => 'Bewaartermijn', 'action' => KitchenAccess::RETENTION],
                 'kitchen.web.recipes.index' => ['label' => 'Recepten', 'action' => KitchenAccess::RECIPES, 'group' => 'planning'],
             ],
             ['planning' => 'Planning', 'purchases' => 'Aankopen', 'reports' => 'Rapportages'],
             crew: ['read' => KitchenAccess::PEOPLE, 'add' => KitchenAccess::ROSTER, 'participation' => KitchenAccess::CREW_PARTICIPATION],
+            referenceData: ['kitchen.web.substances.index' => ['label' => 'Allergenen en intoleranties', 'action' => KitchenAccess::SUBSTANCES]],
         ));
         $extensions->register(KitchenAccess::APP, 'kampilo.kitchen.contacts.diet', $this->app->make(ContactDietPanel::class));
-        $panels->register($this->app->make(KitchenProjectPanel::class));
         $notices->register($this->app->make(RetentionReview::class));
         Event::listen(ProjectDatesChanged::class, [KitchenRetention::class, 'projectDatesChanged']);
 

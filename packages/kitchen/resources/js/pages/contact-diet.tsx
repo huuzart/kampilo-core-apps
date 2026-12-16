@@ -7,7 +7,6 @@ import {
     DietSummary,
     errorMessage,
     Feedback,
-    kitchen,
     KitchenScreen,
     type Diet,
     type Organisation,
@@ -35,12 +34,12 @@ function ContactDietEditor({
 }: Props) {
     const form = useHttp({ ...profile.details, revision: profile.revision });
     const [failure, setFailure] = useState<string | null>(null);
-    const url = kitchen(organisation.id) + '/contacts/' + person.id + '/diet';
+    const url = '/organisations/' + organisation.id + '/contacts/' + person.id + '/diet';
     return (
         <KitchenScreen
             organisation={organisation}
             title={'Voedingsnoden · ' + person.name}
-            description="Leg de eetwensen en stoffen op het Contact vast. Een project heeft zijn eigen bevestigde gegevens."
+            description="Leg eetwensen, allergieën en intoleranties vast op deze contactfiche. Proviand gebruikt ze voor Crew-deelnemers op hun aanwezige eetmomenten."
         >
             <Button asChild variant="outline" className="w-fit">
                 <Link

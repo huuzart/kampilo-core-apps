@@ -18,8 +18,6 @@ import {
     Feedback,
     kitchen,
     KitchenScreen,
-    MealDietList,
-    type MealDietPerson,
     type Organisation,
 } from './shared';
 
@@ -98,8 +96,6 @@ type Props = {
     canPlan: boolean;
     choices: Choice[];
     canPeople: boolean;
-    canNamesReport: boolean;
-    canNeedsDetail: boolean;
 };
 
 const groups = { ordinary: 'Gewoon', vegi: 'Vegi', needs: 'Intoleranties' };
@@ -230,7 +226,6 @@ type CalendarActions = {
     open: (moment: Moment, dish: Card) => void;
     add: ((moment: Moment) => void) | null;
     people: ((moment: Moment) => string) | null;
-    needs: ((moment: Moment) => void) | null;
 };
 
 function MenuCell({
@@ -271,31 +266,7 @@ function MenuCell({
                                 </strong>
                             </>
                         );
-                        return key === 'needs' &&
-                            actions?.needs &&
-                            count !== null ? (
-                            <button
-                                key={key}
-                                type="button"
-                                className={
-                                    classes +
-                                    ' cursor-pointer hover:ring-1 hover:ring-current focus-visible:outline-2 focus-visible:outline-offset-2'
-                                }
-                                title={hint}
-                                aria-label={
-                                    name +
-                                    ' · ' +
-                                    dateLabel(date) +
-                                    ' · ' +
-                                    label +
-                                    ' · Bekijk personen'
-                                }
-                                aria-haspopup="dialog"
-                                onClick={() => actions.needs?.(moment)}
-                            >
-                                {content}
-                            </button>
-                        ) : (
+                        return (
                             <div
                                 key={key}
                                 className={classes}
@@ -484,8 +455,6 @@ function KitchenMenu(props: Props) {
         canPlan,
         choices,
         canPeople,
-        canNamesReport,
-        canNeedsDetail,
     } = props;
     const root = kitchen(organisation.id);
     const base = root + '/projects/' + project.id + '/menu';
@@ -493,12 +462,6 @@ function KitchenMenu(props: Props) {
     const [detail, setDetail] = useState<(Moment & { dish: Dish }) | null>(
         null,
     );
-    const [needs, setNeeds] = useState<{
-        moment: Moment;
-        people?: MealDietPerson[];
-        error?: string;
-    } | null>(null);
-    const needsMoment = needs?.moment;
     const [search, setSearch] = useState('');
     const [printed, setPrinted] = useState<Pick<
         Props,
@@ -546,37 +509,6 @@ function KitchenMenu(props: Props) {
             : document.getElementById('mobile-' + focus);
         element?.scrollIntoView({ block: 'center', inline: 'nearest' });
     }, [focus]);
-
-    useEffect(() => {
-        if (!needsMoment || !canNeedsDetail) return;
-        let current = true;
-        const query = new URLSearchParams({
-            date: needsMoment.date,
-            time: needsMoment.time,
-            category: 'needs',
-        });
-        const url = root + '/projects/' + project.id + '/day/details?' + query;
-        void kitchenRequest<{ people: MealDietPerson[] }>(url)
-            .then(({ people }) => {
-                if (current) setNeeds({ moment: needsMoment, people });
-            })
-            .catch((failure: unknown) => {
-                if (!current) return;
-                if (
-                    failure instanceof KitchenRequestError &&
-                    failure.accessLost
-                )
-                    fail(failure);
-                else
-                    setNeeds({
-                        moment: needsMoment,
-                        error: 'De voedingsgegevens konden niet worden geladen.',
-                    });
-            });
-        return () => {
-            current = false;
-        };
-    }, [needsMoment, canNeedsDetail, root, project.id, fail]);
 
     const show = (moment: Moment, card: Card) => {
         setError(null);
@@ -819,26 +751,6 @@ function KitchenMenu(props: Props) {
                                                 ? 'Keukenblad afdrukken'
                                                 : 'Menu afdrukken'}
                                         </a>
-                                        {canNamesReport && view === 'meal' && (
-                                            <Link
-                                                className="underline"
-                                                href={
-                                                    root +
-                                                    '/reports/dietary-needs/' +
-                                                    project.id +
-                                                    '?' +
-                                                    new URLSearchParams({
-                                                        date,
-                                                        time,
-                                                        ...(archive
-                                                            ? { archive: '1' }
-                                                            : {}),
-                                                    })
-                                                }
-                                            >
-                                                Voedingsnoden met namen
-                                            </Link>
-                                        )}
                                     </div>
                                 </details>
                             </div>
@@ -855,38 +767,9 @@ function KitchenMenu(props: Props) {
                                           open: show,
                                           add: canPlan ? edit : null,
                                           people: canPeople ? people : null,
-                                          needs: canNeedsDetail
-                                              ? (moment) => setNeeds({ moment })
-                                              : null,
                                       }
                             }
                         />
-                    )}
-                    {needs && canNeedsDetail && (
-                        <Dialog
-                            open
-                            onOpenChange={(open) => {
-                                if (!open) setNeeds(null);
-                            }}
-                        >
-                            <DialogContent className="max-h-[90vh] overflow-y-auto">
-                                <DialogTitle>
-                                    Intoleranties en allergieën
-                                </DialogTitle>
-                                <DialogDescription>
-                                    {project.name} ·{' '}
-                                    {dateLabel(needs.moment.date)} ·{' '}
-                                    {times[needs.moment.time]}
-                                </DialogDescription>
-                                {needs.error ? (
-                                    <Feedback text={needs.error} />
-                                ) : needs.people ? (
-                                    <MealDietList people={needs.people} />
-                                ) : (
-                                    <p role="status">Voedingsgegevens laden…</p>
-                                )}
-                            </DialogContent>
-                        </Dialog>
                     )}
                     {view === 'meal' && sheet && (
                         <>

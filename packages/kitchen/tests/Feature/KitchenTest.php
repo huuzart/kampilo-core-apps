@@ -254,8 +254,8 @@ final class KitchenTest extends TestCase
         $this->get($base.'/projects/'.$camp.'/team')->assertInertia(fn (Assert $page) => $page->where('assignments.0.roleLabel', 'Kampkeuken'));
         $this->put($roleBase.'/'.$key, ['label' => 'Kampkeuken', 'actions' => [KitchenAccess::TOTALS], 'version' => 2])->assertRedirect();
         $this->assertDatabaseHas('project_role_assignments', $assignment);
-        $this->actingAs($cook)->get($base.'/kitchen/projects/'.$camp.'/diners?date=2027-07-12&time=dinner')
-            ->assertInertia(fn (Assert $page) => $page->where('canCount', false)->where('counts.total', 31)->where('people', null));
+        $this->actingAs($cook)->get($base.'/kitchen/projects/'.$camp.'/day?date=2027-07-12')
+            ->assertInertia(fn (Assert $page) => $page->where('canCount', false)->where('rows.4.counts.total', 31)->missing('people'));
         $this->putJson($diners.'/count', ['ordinary' => 99, 'version' => 1], $token)->assertForbidden();
 
         $different = Organisation::query()->create(['name' => 'Andere testvereniging']);
@@ -481,9 +481,9 @@ final class KitchenTest extends TestCase
         app(OrganisationProjectAppAccess::class)->set($this->ctx($this->admin), KitchenAccess::APP, 'user', $member, true, 0);
         $this->grant('named-reporter', 'user', $member);
         $web = '/organisations/'.$this->tenant->id.'/kitchen';
-        $this->actingAs($nameReportOnly)->get($web.$query)->assertForbidden()->assertDontSee('Noor');
+        $this->actingAs($nameReportOnly)->get($web.$query)->assertNotFound()->assertDontSee('Noor');
         $this->get($web.'/projects/'.$this->project.'/day')->assertInertia(fn (Assert $page) => $page
-            ->where('canDiet', false)->where('appWorkspace.reports.0.label', 'Aantallen per maaltijd')->has('appWorkspace.reports', 1));
+            ->missing('canDiet')->where('appWorkspace.reports.0.label', 'Aantallen per maaltijd')->has('appWorkspace.reports', 1));
         $this->getJson($this->api().$query, $admin)->assertOk()->assertJsonPath('people.0.contactId', $contact);
     }
 
@@ -795,11 +795,10 @@ final class KitchenTest extends TestCase
         $this->actingAs($this->admin)->get($web)->assertInertia(fn (Assert $page) => $page->component('kitchen/day')
             ->where('date', null)->has('days', 3)->where('days.0.date', '2027-07-12')->where('days.1.date', $date)
             ->where('days.0.totals.dinner', 0)->where('days.1.totals.breakfast', 12)->where('days.1.totals.dinner', 26)
-            ->where('days.1.countOverrides.breakfast', 12)->where('days.1.countOverrides.lunch', 0)
-            ->where('days.1.countOverrides.dinner', 26)->where('days.0.countOverrides.dinner', null)
+            ->where('days.1.totals.lunch', 0)
             ->where('days.2.totals.dinner', 0)->where('canCount', true)->missing('canConvert')->missing('people'));
         $this->get($web.'?date='.$date)->assertInertia(fn (Assert $page) => $page->component('kitchen/day')
-            ->where('date', $date)->has('rows', 5)->where('rows.3.counts.override', 26));
+            ->where('date', $date)->has('rows', 6)->where('rows.4.counts.total', 26));
         $this->getJson($api, $admin)->assertOk()->assertJsonPath('date', '2027-07-12')->assertJsonMissingPath('days');
 
         $payload = ['date' => $date, 'changes' => [
@@ -859,7 +858,7 @@ final class KitchenTest extends TestCase
         $this->postJson($day.'/convert', ['reviewed' => true], $admin)->assertNoContent();
         $webDay = '/organisations/'.$this->tenant->id.'/kitchen/projects/'.$this->project.'/day';
         $this->actingAs($this->admin)->get($webDay)->assertInertia(fn (Assert $page) => $page->component('kitchen/day')
-            ->where('rosterActive', true)->where('canCount', false)->missing('days.0.countOverrides'));
+            ->where('rosterActive', true)->where('canCount', true)->missing('canRoster'));
         $plan = ['date' => $date, 'time' => 'dinner', 'recipe' => $recipeId, 'recipeVersion' => 1, 'fixed' => null, 'version' => 0];
         $ordinary = (string) Str::uuid7();
         $this->putJson($menu.'/dishes/'.$ordinary, [...$plan, 'group' => 'ordinary', 'course' => 'main'], $admin)->assertNoContent();
@@ -934,9 +933,8 @@ final class KitchenTest extends TestCase
 
         $web = '/organisations/'.$this->tenant->id;
         $this->actingAs($this->admin)->get($web.'/projects/'.$this->project)->assertInertia(fn (Assert $page) => $page->component('projects/show')
-            ->where('projectPanels.0.title', 'Kinderen met speciale nood')->where('projectPanels.0.items.0', 'Eli Voorbeeldkind'));
-        $this->get($web.'/kitchen/projects/'.$this->project.'/diners')->assertInertia(fn (Assert $page) => $page->component('kitchen/index')
-            ->where('appWorkspace.project.id', $this->project));
+            ->has('projectPanels', 0));
+        $this->get($web.'/kitchen/projects/'.$this->project.'/diners')->assertRedirect($web.'/kitchen/projects/'.$this->project.'/day');
         app(ProjectRecords::class)->setArchived($this->ctx($this->admin), $this->project, 1, true);
         $this->getJson($diners, $token)->assertForbidden();
         $this->getJson($diners.'?archive=1', $token)->assertOk()->assertJsonPath('people', null);
@@ -1108,7 +1106,7 @@ final class KitchenTest extends TestCase
             ->assertJsonFragment(['contactId' => $intolerance, 'automatic' => true, 'selection' => 'needs'])
             ->assertJsonFragment(['contactId' => $vegi, 'automatic' => true, 'selection' => 'vegi']);
         $this->putJson($settings.'/people/'.$participants[$intolerance], ['category' => null, 'version' => 0], $headers)->assertNoContent();
-        $this->getJson($report.$lunch, $headers)->assertOk()->assertJsonPath('counts.needs', 0)->assertJsonPath('counts.total', 1);
+        $this->getJson($report.$lunch, $headers)->assertOk()->assertJsonPath('counts.needs', 1)->assertJsonPath('counts.total', 2);
         $this->putJson($settings.'/people/'.$participants[$outside], ['category' => 'vegi', 'version' => 0], $headers)->assertNotFound();
         $this->putJson($settings.'/people/'.$participants[$vegi], ['category' => 'needs', 'version' => 0], $headers)->assertUnprocessable();
         $this->putJson($settings.'/people/'.$participants[$vegi], ['category' => 'vegi', 'version' => 0], $headers)->assertNoContent();
@@ -1152,6 +1150,56 @@ final class KitchenTest extends TestCase
         $this->getJson($report.$lunch, $headers)->assertOk()->assertJsonPath('counts.total', 0);
         $this->assertDatabaseCount('project_crew', 4);
         $this->assertDatabaseCount('kitchen_eaters', 0);
+    }
+
+    public function test_web_diners_uses_one_total_and_connect_is_the_only_diet_source(): void
+    {
+        $api = $this->api();
+        $headers = $this->adminToken();
+        $organisation = '/organisations/'.$this->tenant->id;
+        $project = $organisation.'/kitchen/projects/'.$this->project;
+        $date = '2027-07-12';
+        $contact = $this->person('Lotte', $headers);
+        $legacy = $this->person('Voormalige keukenlijst', $headers);
+        $this->confirm($api.'/projects/'.$this->project.'/diners', $legacy, ['vegetarian'], [], $headers);
+
+        $this->actingAs($this->admin)->putJson($organisation.'/contacts/'.$contact.'/diet', [
+            'revision' => null, 'wishes' => ['vegetarian'], 'needs' => [['substance' => 'milk', 'type' => 'intolerance']],
+        ])->assertNoContent();
+        $this->postJson($api.'/projects/'.$this->project.'/crew/participants', ['contacts' => [$contact], 'apps' => [KitchenAccess::APP]], $headers)->assertNoContent();
+
+        $changes = [['time' => 'dinner', 'total' => 24, 'version' => 0]];
+        $this->putJson($project.'/day/counts', ['date' => $date, 'changes' => $changes])->assertNoContent();
+        $this->get($project.'/day?date='.$date)->assertInertia(fn (Assert $page) => $page->component('kitchen/day')
+            ->where('rows.4.counts.total', 24)->where('rows.4.counts.totalOverride', 24)
+            ->missing('rows.4.counts.needs')->missing('canRoster')->missing('substances'));
+        $report = $api.'/reports/servings/'.$this->project.'?date='.$date.'&time=dinner';
+        $this->getJson($report, $headers)->assertOk()->assertJsonPath('counts.ordinary', 23)
+            ->assertJsonPath('counts.needs', 1)->assertJsonPath('counts.vegi', 0)->assertJsonPath('counts.total', 24);
+        $this->putJson($project.'/day/counts', ['date' => $date, 'changes' => [
+            ['time' => 'dinner', 'total' => 0, 'version' => 1],
+        ]])->assertUnprocessable();
+        $this->putJson($project.'/day/people/'.$contact, [])->assertNotFound();
+        $this->get($project.'/day/details?date='.$date.'&time=dinner&category=needs')->assertNotFound();
+        $this->putJson($project.'/diners/people/'.$contact, [])->assertNotFound();
+        $this->putJson($api.'/projects/'.$this->project.'/diners/people/'.$contact, [
+            'revision' => null, 'child' => false, 'useContact' => false,
+        ], $headers)->assertConflict();
+
+        $participant = DB::table('project_crew')->where('organisation_id', $this->tenant->id)->where('contact_id', $contact)->value('public_id');
+        $this->putJson($project.'/crew-meals/attendance', [
+            'participant' => $participant, 'date' => $date, 'time' => 'dinner', 'present' => false, 'version' => 0,
+        ])->assertNoContent();
+        $this->getJson($report, $headers)->assertOk()->assertJsonPath('counts.ordinary', 24)
+            ->assertJsonPath('counts.needs', 0)->assertJsonPath('counts.total', 24);
+        $this->assertDatabaseCount('kitchen_eaters', 1);
+
+        $catalogue = $organisation.'/settings/basislijsten/voedingsstoffen';
+        $this->get($organisation.'/settings')->assertInertia(fn (Assert $page) => $page->component('organisation-settings')
+            ->where('cards.1.actions.0.href', $catalogue));
+        $this->get($organisation.'/kitchen/configuration/substances')->assertRedirect($catalogue);
+        $this->get($catalogue)->assertInertia(fn (Assert $page) => $page->component('kitchen/substances')->where('appWorkspace', null));
+        $this->actingAs($this->viewer)->get($catalogue)->assertForbidden();
     }
 
     private function grantArchiveNames(): void

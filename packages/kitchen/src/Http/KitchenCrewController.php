@@ -55,7 +55,7 @@ final class KitchenCrewController
     {
         $context = $this->context($request);
         $input = $request->validate([
-            'category' => ['present', 'nullable', 'in:vegi,needs'],
+            'category' => ['present', 'nullable', $request->routeIs('kitchen.api.*') ? 'in:vegi,needs' : 'in:vegi'],
             'version' => ['required', 'integer', 'min:0'],
         ]);
         DB::transaction(function () use ($context, $project, $participant, $input): void {

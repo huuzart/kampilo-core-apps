@@ -60,10 +60,14 @@ final class CrewMeals
         return $choices;
     }
 
-    /** @param list<array{person:Person,automatic:bool}>|null $configured
-     * @return array<string,true>
-     */
-    public function managedContacts(ExecutionContext $context, ProjectRef $project, ?array $configured = null): array
+    public function ownsPortions(ExecutionContext $context, ProjectRef $project): bool
+    {
+        return DB::table('project_crew')->where('organisation_id', $context->organisationId)
+            ->where('project_id', $project->id)->exists();
+    }
+
+    /** @return array<string,true> */
+    public function managedContacts(ExecutionContext $context, ProjectRef $project): array
     {
         $contacts = DB::table('project_crew as participant')->where('organisation_id', $context->organisationId)->where('project_id', $project->id)
             ->where(function (Builder $rows) use ($context, $project): void {
@@ -72,7 +76,7 @@ final class CrewMeals
             })->pluck('contact_id')->all();
 
         $managed = array_fill_keys($contacts, true);
-        foreach ($configured ?? $this->configured($context, $project) as $entry) {
+        foreach ($this->configured($context, $project) as $entry) {
             if ($entry['automatic']) {
                 $managed[$entry['person']['contactId']] = true;
             }
@@ -82,7 +86,7 @@ final class CrewMeals
     }
 
     /** @param list<string> $meals
-     * @return array{meals:array<string,array{vegi:int,needs:int}>,managed:array<string,true>}
+     * @return array{meals:array<string,array{vegi:int,needs:int}>,active:bool}
      */
     public function counts(ExecutionContext $context, ProjectRef $project, array $meals): array
     {
@@ -101,7 +105,7 @@ final class CrewMeals
             $result[$meal] = $counts;
         }
 
-        return ['meals' => $result, 'managed' => $this->managedContacts($context, $project, $configured)];
+        return ['meals' => $result, 'active' => $configured !== [] || $this->ownsPortions($context, $project)];
     }
 
     /** @return list<array<string,mixed>> */
@@ -210,17 +214,14 @@ final class CrewMeals
                 : (($old->meal_choice ?? null) === 'vegi' || array_intersect(['vegetarian', 'vegan'], $confirmed['wishes']) !== [] ? 'vegi' : null);
             $profileCategory = $profile['needs'] !== [] ? 'needs'
                 : (array_intersect(['vegetarian', 'vegan'], $profile['wishes']) !== [] ? 'vegi' : null);
-            $automatic = $pref === null && ($profileCategory === 'needs' || ($profileCategory === 'vegi' && $previous !== 'needs'));
-
-            $selection = $pref === null ? ($automatic ? $profileCategory : $previous) : match ($pref->category) {
-                'vegi' => 'vegi',
-                'needs' => 'needs',
-                default => null,
+            $automatic = $profileCategory === 'needs' || ($pref === null && $profileCategory === 'vegi');
+            $selection = match (true) {
+                $profileCategory === 'needs' => 'needs',
+                $pref !== null => $pref->category === 'vegi' ? 'vegi' : null,
+                default => $profileCategory === 'vegi' || $previous === 'vegi' ? 'vegi' : null,
             };
-            $details = $automatic || $pref !== null ? $profile : $confirmed;
-            $category = $selection === 'vegi' && $details['needs'] !== [] ? 'needs' : $selection;
-            $result[] = ['person' => $person, 'selection' => $selection, 'category' => $category,
-                'details' => $details, 'version' => (int) ($pref->version ?? 0), 'legacy' => $old, 'automatic' => $automatic];
+            $result[] = ['person' => $person, 'selection' => $selection, 'category' => $selection,
+                'details' => $profile, 'version' => (int) ($pref->version ?? 0), 'legacy' => $old, 'automatic' => $automatic];
         }
 
         return $result;

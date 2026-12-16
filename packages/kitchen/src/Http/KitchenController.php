@@ -36,6 +36,16 @@ final class KitchenController
 
     public function show(Request $request, string $organisation, string $project): Response
     {
+        if ($request->routeIs('kitchen.web.*')) {
+            $input = $request->validate($this->mealRules() + ['archive' => ['nullable', 'boolean']]);
+            if ($input['archive'] ?? false) {
+                return redirect()->route('kitchen.web.reports.servings', ['organisation' => $organisation, 'project' => $project] + $input);
+            }
+            $this->access->project($this->context($request), $project, KitchenAccess::TOTALS);
+
+            return redirect()->route('kitchen.web.day.index', array_filter(['organisation' => $organisation, 'project' => $project, 'date' => $input['date'] ?? null]));
+        }
+
         return $this->mealPage($request, $project, 'diners');
     }
 
@@ -182,7 +192,7 @@ final class KitchenController
 
         return Inertia::render('kitchen/'.$component, $data + [
             'organisation' => $request->attributes->get('kampilo.organisation'),
-            'appWorkspace' => $this->workspace->menu($context, KitchenAccess::APP, $project, (string) $request->route()?->getName()),
+            'appWorkspace' => $project === null ? null : $this->workspace->menu($context, KitchenAccess::APP, $project, (string) $request->route()?->getName()),
             'pageUrl' => '/'.$request->path(),
         ])->toResponse($request);
     }

@@ -6,14 +6,11 @@ import { useState, type FormEvent } from "react";
 import { kitchenRequest } from "./kitchen-request";
 import { KitchenScreen } from "./shared";
 
-type Category = "vegi" | "needs";
 type Person = {
   id: string;
   name: string;
-  selection: Category | null;
-  category: Category | null;
+  selection: "vegi" | "needs" | null;
   version: number;
-  hasIntolerances: boolean;
   automatic: boolean;
   startsOn: string | null;
   endsOn: string | null;
@@ -84,7 +81,7 @@ export default function CrewMeals({
     <KitchenScreen
       organisation={organisation}
       title="Crew-eters"
-      description="Vegi en intoleranties uit Connect tellen mee op aanwezige eetmomenten. Gewone porties vul je in bij Eters."
+      description="Connect bepaalt de intoleranties. Hier regel je de deelname per eetmoment en kan je een vegiportie plannen."
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-semibold">{project.name}</h2>
@@ -108,11 +105,6 @@ export default function CrewMeals({
               <div>
                 <p className="font-medium">{person.name}</p>
                 {person.automatic && <p className="text-sm text-muted-foreground">Automatisch uit Connect</p>}
-                {!person.automatic && person.category === "needs" && (
-                  <p className="text-sm text-muted-foreground">
-                    {person.hasIntolerances ? "Intoleranties uit Connect" : "Controleer de intoleranties in Connect"}
-                  </p>
-                )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {canAttend && (
@@ -131,20 +123,21 @@ export default function CrewMeals({
                     Afwezigheid
                   </Button>
                 )}
-                <select
-                  aria-label={"Maaltijdtype voor " + person.name}
-                  className={selectClass}
-                  value={person.selection ?? ""}
-                  disabled={!canEdit || busy}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    void save("/people/" + person.id, { category: value || null, version: person.version });
-                  }}
-                >
-                  <option value="">Geen aparte portie</option>
-                  <option value="vegi">Vegi</option>
-                  <option value="needs">Intoleranties</option>
-                </select>
+                {person.selection !== "needs" && (
+                  <select
+                    aria-label={"Maaltijdtype voor " + person.name}
+                    className={selectClass}
+                    value={person.selection ?? ""}
+                    disabled={!canEdit || busy}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      void save("/people/" + person.id, { category: value || null, version: person.version });
+                    }}
+                  >
+                    <option value="">Geen aparte portie</option>
+                    <option value="vegi">Vegi</option>
+                  </select>
+                )}
               </div>
             </li>
           ))}

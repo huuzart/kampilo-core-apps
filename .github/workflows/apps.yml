@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      CORE_CHECKOUT_REF: ${{ (github.ref == 'refs/heads/codex/crew' || github.head_ref == 'codex/crew') && '4028e54c17288570438b9398cf54488d909ef023' || github.ref == 'refs/heads/codex/dev-release-proviand-dagtelling' && '1ac82f14d5851b9934b2f3a39a97f862cbb3f02b' || 'e54b59b4ceec4c7a0c41916a5be4d78f43ef1630' }}
+      CORE_CHECKOUT_REF: ${{ (github.ref == 'refs/heads/codex/crew' || github.head_ref == 'codex/crew') && '5c259359430001b13bb86e076994b8e5ac3352c3' || github.ref == 'refs/heads/codex/dev-release-proviand-dagtelling' && '1ac82f14d5851b9934b2f3a39a97f862cbb3f02b' || 'e54b59b4ceec4c7a0c41916a5be4d78f43ef1630' }}
       CORE_RUN_BRANCH: ${{ (github.ref == 'refs/heads/codex/crew' || github.head_ref == 'codex/crew') && 'codex/crew' || github.ref == 'refs/heads/codex/dev-release-proviand-dagtelling' && 'codex/proviand-workspace-menu' || 'main' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

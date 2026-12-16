@@ -49,7 +49,6 @@ const expectedPages = {
     "purchases.tsx",
     "recipes.tsx",
     "retention.tsx",
-    "roster-person-dialog.tsx",
     "shared.tsx",
     "substances.tsx"
   ]

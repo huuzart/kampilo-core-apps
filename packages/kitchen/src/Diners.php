@@ -5,13 +5,14 @@ namespace Kampilo\Kitchen;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Kampilo\Contracts\ExecutionContext;
 use Kampilo\Contracts\MutationRecorder;
 use Kampilo\Contracts\ProjectRef;
 use stdClass;
 
 /**
- * @phpstan-type ServingCounts array{ordinary:?int,special:?int,total:?int,defaultOrdinary:int,override:?int,version:int,expired:bool,vegi:?int,needs:?int,undecided:?int,children:?int,source:string}
+ * @phpstan-type ServingCounts array{ordinary:?int,special:?int,total:?int,defaultOrdinary:int,override:?int,totalOverride:?int,version:int,expired:bool,vegi:?int,needs:?int,undecided:?int,children:?int,source:string}
  */
 final class Diners
 {
@@ -49,16 +50,16 @@ final class Diners
         $people = [];
         $overrides = collect();
         $crew = [];
+        $usingCrew = false;
         if (! $expired) {
-            ['meals' => $crew, 'managed' => $managed] = $this->crew->counts($context, $project, $meals);
+            ['meals' => $crew, 'active' => $usingCrew] = $this->crew->counts($context, $project, $meals);
+        }
+        if (! $expired && ! $usingCrew) {
             $rows = $this->eaters($context, $project->id);
             if (! $roster) {
                 $rows->where('legacy_counted', true);
             }
             foreach ($rows->get() as $person) {
-                if (isset($managed[$person->contact_id])) {
-                    continue;
-                }
                 $defaultPresent = ! $roster || (bool) $person->default_present;
                 $category = $this->category($person);
                 $child = (int) $person->child;
@@ -73,22 +74,34 @@ final class Diners
         foreach ($meals as $meal) {
             $row = $counts->get($meal);
             $override = $row->ordinary ?? null;
-            $legacy = $roster ? 0 : (int) ($override ?? $default);
+            $totalOverride = ($row->is_total ?? false) ? (int) $override : null;
+            $legacy = $roster && ! $usingCrew ? 0 : (int) ($override ?? $default);
             $source = [
                 'defaultOrdinary' => $default, 'override' => $meal === 'default' || $override === null ? null : (int) $override,
-                'version' => (int) ($row->version ?? 0), 'source' => $roster ? 'roster' : 'legacy', 'expired' => $expired,
+                'totalOverride' => $totalOverride, 'version' => (int) ($row->version ?? 0), 'source' => $roster ? 'roster' : 'legacy', 'expired' => $expired,
             ];
             if ($expired) {
                 $result[$meal] = $source + [
-                    'ordinary' => $roster ? null : $legacy, 'special' => null, 'total' => null,
+                    'ordinary' => $totalOverride !== null || $roster ? null : $legacy, 'special' => null, 'total' => $totalOverride,
                     'vegi' => null, 'needs' => null, 'undecided' => null, 'children' => null,
                 ];
 
                 continue;
             }
+            $vegi = $crew[$meal]['vegi'] ?? 0;
+            $needs = $crew[$meal]['needs'] ?? 0;
+            if ($totalOverride !== null) {
+                $special = $vegi + $needs;
+                $result[$meal] = $source + [
+                    'ordinary' => max(0, $totalOverride - $special), 'special' => $special, 'total' => max($totalOverride, $special),
+                    'vegi' => $vegi, 'needs' => $needs, 'undecided' => 0, 'children' => null,
+                ];
+
+                continue;
+            }
             $totals = $base;
-            $totals['vegi'] += $crew[$meal]['vegi'] ?? 0;
-            $totals['needs'] += $crew[$meal]['needs'] ?? 0;
+            $totals['vegi'] += $vegi;
+            $totals['needs'] += $needs;
             foreach ($overrides->get($meal, []) as $presence) {
                 if (! isset($people[$presence->eater_id])) {
                     continue;
@@ -125,6 +138,7 @@ final class Diners
             DietDetails::lock($context);
             $project = $this->access->project($context, $id, KitchenAccess::COUNTS);
             $this->access->project($context, $id, KitchenAccess::ROSTER);
+            abort_if($this->crew->ownsPortions($context, $project), 409, 'kitchen_diets_managed_in_connect');
             $this->access->project($context, $id, KitchenAccess::ATTENDANCE);
             $this->access->project($context, $id, KitchenAccess::PEOPLE);
             abort_if($this->expired($project), 404);
@@ -157,6 +171,9 @@ final class Diners
     {
         if ($this->expired($project)) {
             return [];
+        }
+        if ($contact === null && $presentOnly && $this->crew->ownsPortions($context, $project)) {
+            return $this->crew->names($context, $project, $meal);
         }
         $legacy = $this->legacyNames($context, $project, $meal, $presentOnly, $contact);
 
@@ -224,6 +241,9 @@ final class Diners
         if ($this->expired($project)) {
             return [];
         }
+        if ($this->crew->ownsPortions($context, $project)) {
+            return $this->crew->names($context, $project, $meal, $category);
+        }
         $ids = $this->attending($context, $project->id, $meal, $this->usesRoster($context, $project->id))->get()
             ->filter(fn (stdClass $row): bool => match ($category) {
                 'children' => (bool) $row->child && $this->category($row) !== 'ordinary',
@@ -238,7 +258,7 @@ final class Diners
 
     public function ordinaryChildren(ExecutionContext $context, ProjectRef $project, string $meal): ?int
     {
-        if ($this->expired($project)) {
+        if ($this->expired($project) || $this->crew->ownsPortions($context, $project)) {
             return null;
         }
 
@@ -255,21 +275,27 @@ final class Diners
     }
 
     /** @param list<array{time:?string,ordinary:?int,version:int}> $changes */
-    public function setCounts(ExecutionContext $context, string $id, ?string $date, array $changes): void
+    public function setCounts(ExecutionContext $context, string $id, ?string $date, array $changes, bool $inclusive = false): void
     {
-        DB::transaction(function () use ($context, $id, $date, $changes): void {
+        DB::transaction(function () use ($context, $id, $date, $changes, $inclusive): void {
             DietDetails::lock($context);
             $project = $this->access->project($context, $id, KitchenAccess::COUNTS);
-            abort_if($this->usesRoster($context, $id), 409, 'kitchen_roster_active');
+            abort_if(! $inclusive && $this->usesRoster($context, $id), 409, 'kitchen_roster_active');
+            abort_if($inclusive && $this->expired($project), 404);
+            $meals = array_map(fn (array $change): string => Meal::key($project, $date, $change['time']), $changes);
+            $special = $inclusive ? $this->crew->counts($context, $project, $meals)['meals'] : [];
             $rows = $this->counts($context, $id);
-            foreach ($changes as ['time' => $time, 'ordinary' => $value, 'version' => $version]) {
-                $meal = Meal::key($project, $date, $time);
+            foreach ($changes as $key => ['ordinary' => $value, 'version' => $version]) {
+                $meal = $meals[$key];
+                if ($inclusive && $value !== null && $value < array_sum($special[$meal])) {
+                    throw ValidationException::withMessages(['changes.'.$key.'.total' => 'Het totaal kan niet lager zijn dan het aantal speciale porties.']);
+                }
                 abort_if($value === null && $meal === 'default', 422, 'kitchen_default_count_required');
                 $row = (clone $rows)->where('meal', $meal)->first();
                 abort_unless((int) ($row->version ?? 0) === $version, 409, 'kitchen_version_conflict');
                 (clone $rows)->updateOrInsert(['organisation_id' => $context->organisationId, 'project_id' => $id, 'meal' => $meal],
-                    ['ordinary' => $value, 'version' => $version + 1]);
-                $this->audit->record($context, 'kitchen.diners.count_changed', $id, $version + 1, ['ordinary_count']);
+                    ['ordinary' => $value, 'is_total' => $inclusive && $value !== null, 'version' => $version + 1]);
+                $this->audit->record($context, 'kitchen.diners.count_changed', $id, $version + 1, [$inclusive ? 'total_count' : 'ordinary_count']);
             }
         });
     }
@@ -281,6 +307,7 @@ final class Diners
             DietDetails::lock($context);
             $ref = $this->access->project($context, $project, $roster ? KitchenAccess::ROSTER : KitchenAccess::EDIT);
             $this->access->project($context, $project, KitchenAccess::PEOPLE);
+            abort_if($this->crew->ownsPortions($context, $ref), 409, 'kitchen_diets_managed_in_connect');
             $rows = $this->eaters($context, $project);
             $existing = (clone $rows)->where('contact_id', $contact)->first();
             abort_unless(($existing->revision ?? null) === $revision, 409, 'kitchen_version_conflict');
