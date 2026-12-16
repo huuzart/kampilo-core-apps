@@ -1092,7 +1092,8 @@ final class KitchenTest extends TestCase
         $this->putJson($api.'/contacts/'.$intolerance.'/diet', ['revision' => null, 'wishes' => ['vegetarian'],
             'needs' => [['substance' => 'milk', 'type' => 'intolerance']]], $headers)->assertNoContent();
         $this->postJson($base.'/crew/participants', ['contacts' => [$ordinary, $vegi, $intolerance], 'apps' => [KitchenAccess::APP]], $headers)->assertNoContent();
-        $this->postJson($base.'/crew/participants', ['contacts' => [$outside], 'apps' => []], $headers)->assertNoContent();
+        $kompas = '/api/v1/organisations/'.$this->tenant->id.'/projects/'.$this->project.'/crew';
+        $this->postJson($kompas.'/participants', ['contacts' => [$outside], 'apps' => []], $headers)->assertNoContent();
 
         $this->getJson($report, $headers)->assertOk()->assertJsonPath('counts.total', 24);
         $this->getJson($report.$dinner, $headers)->assertOk()->assertJsonPath('counts.total', 31);
