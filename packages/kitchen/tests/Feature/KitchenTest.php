@@ -1012,6 +1012,10 @@ final class KitchenTest extends TestCase
             'contact_id' => $databaseContact, 'role_id' => $databaseRole, 'created_at' => now(), 'updated_at' => now()]);
         $base = $api.'/projects/'.$this->project.'/crew';
         $this->getJson($base.'/candidates?group='.$role, $headers)->assertOk()->assertJsonPath('items.0.id', $first);
+        $this->getJson($base.'/candidates?search='.rawurlencode('Robin Voorbeeldkind'), $headers)
+            ->assertOk()->assertJsonCount(2, 'items')
+            ->assertJsonFragment(['id' => $first, 'name' => 'Robin Voorbeeldkind'])
+            ->assertJsonFragment(['id' => $second, 'name' => 'Robin Voorbeeldkind']);
         $this->postJson($base.'/preview', ['rows' => [['name' => 'Robin Voorbeeldkind'], ['contactId' => $first], ['contactId' => $first]],
             'apps' => [KitchenAccess::APP]], $headers)->assertOk()->assertJsonPath('rows.0.status', 'invalid')
             ->assertJsonCount(2, 'rows.0.matches')->assertJsonPath('rows.1.status', 'new')->assertJsonPath('rows.2.status', 'duplicate');
