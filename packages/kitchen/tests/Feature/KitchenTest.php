@@ -3,6 +3,7 @@
 namespace Tests\Kitchen\Feature;
 
 use App\Apps\OrganisationProjectAppAccess;
+use App\Contacts\CatalogProfiles;
 use App\Models\CoreAccessToken;
 use App\Models\Membership;
 use App\Models\Organisation;
@@ -1081,7 +1082,14 @@ final class KitchenTest extends TestCase
         $this->putJson($base.'/diners/count', ['date' => $date, 'time' => 'lunch', 'ordinary' => 0, 'version' => 0], $headers)->assertNoContent();
         $contacts = [];
         for ($i = 1; $i <= 97; $i++) {
-            $contacts[] = $this->person('Crew '.chr(65 + intdiv($i, 26)).chr(65 + $i % 26), $headers);
+            $id = (string) Str::uuid7();
+            $contact = DB::table('contacts')->insertGetId([
+                'organisation_id' => $this->tenant->id, 'public_id' => $id,
+                'first_name' => 'Crew', 'last_name' => 'Voorbeeld '.$i, 'locale' => 'nl',
+                'version' => 1, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            app(CatalogProfiles::class)->initializePerson($this->tenant->id, (int) $contact);
+            $contacts[] = $id;
         }
         $this->postJson($base.'/crew/participants', ['contacts' => $contacts, 'apps' => [KitchenAccess::APP]], $headers)->assertNoContent();
         $this->getJson($report, $headers)->assertOk()->assertJsonPath('counts.total', 24);
