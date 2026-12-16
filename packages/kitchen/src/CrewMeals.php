@@ -206,11 +206,13 @@ final class CrewMeals
             $old = $legacy->get($person['id']);
             $profile = $profiles[$person['contactId']] ?? DietDetails::EMPTY;
             $confirmed = $old === null ? DietDetails::EMPTY : DietDetails::reveal($old->confirmed);
-            $automatic = $pref === null && $profile['needs'] !== [];
             $previous = $confirmed['needs'] !== [] ? 'needs'
                 : (($old->meal_choice ?? null) === 'vegi' || array_intersect(['vegetarian', 'vegan'], $confirmed['wishes']) !== [] ? 'vegi' : null);
+            $profileCategory = $profile['needs'] !== [] ? 'needs'
+                : (array_intersect(['vegetarian', 'vegan'], $profile['wishes']) !== [] ? 'vegi' : null);
+            $automatic = $pref === null && ($profileCategory === 'needs' || ($profileCategory === 'vegi' && $previous !== 'needs'));
 
-            $selection = $pref === null ? ($automatic ? 'needs' : $previous) : match ($pref->category) {
+            $selection = $pref === null ? ($automatic ? $profileCategory : $previous) : match ($pref->category) {
                 'vegi' => 'vegi',
                 'needs' => 'needs',
                 default => null,

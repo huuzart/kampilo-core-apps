@@ -84,7 +84,7 @@ export default function CrewMeals({
     <KitchenScreen
       organisation={organisation}
       title="Crew-eters"
-      description="Bevestigde intoleranties uit Connect tellen mee op aanwezige eetmomenten. Gewone porties vul je in bij Eters."
+      description="Vegi en intoleranties uit Connect tellen mee op aanwezige eetmomenten. Gewone porties vul je in bij Eters."
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-semibold">{project.name}</h2>
@@ -107,9 +107,10 @@ export default function CrewMeals({
             <li className="flex flex-wrap items-center justify-between gap-3 p-3" key={person.id}>
               <div>
                 <p className="font-medium">{person.name}</p>
-                {person.category === "needs" && (
+                {person.automatic && <p className="text-sm text-muted-foreground">Automatisch uit Connect</p>}
+                {!person.automatic && person.category === "needs" && (
                   <p className="text-sm text-muted-foreground">
-                    {person.automatic ? "Automatisch uit Connect" : person.hasIntolerances ? "Intoleranties uit Connect" : "Controleer de intoleranties in Connect"}
+                    {person.hasIntolerances ? "Intoleranties uit Connect" : "Controleer de intoleranties in Connect"}
                   </p>
                 )}
               </div>

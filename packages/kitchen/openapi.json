@@ -94,7 +94,7 @@
                                                     },
                                                     "automatic": {
                                                         "type": "boolean",
-                                                        "description": "Bevestigde intoleranties uit Connect worden gebruikt zonder expliciete maaltijdkeuze"
+                                                        "description": "Vegi of bevestigde intoleranties uit Connect worden gebruikt zonder expliciete maaltijdkeuze"
                                                     },
                                                     "hasIntolerances": {
                                                         "type": "boolean"
