@@ -3,12 +3,13 @@ import { Button } from '@kampilo/ui/components/button';
 import {
     Dialog,
     DialogContent,
+    DialogDescription,
     DialogTitle,
 } from '@kampilo/ui/components/dialog';
 import { Input } from '@kampilo/ui/components/input';
 import { RichTextViewer } from '@kampilo/ui/components/rich-text-viewer';
 import type { RichTextValue } from '@kampilo/ui';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { DayNavigation } from './day-navigation';
 import { selectClass } from './diet-fields';
@@ -17,13 +18,17 @@ import {
     Feedback,
     kitchen,
     KitchenScreen,
+    MealPortions,
+    MealPortionsDialog,
+    type MealBreakdown,
+    type MealMoment,
     type Organisation,
 } from './shared';
 
 type View = 'full' | 'today' | 'meal';
 type Group = 'ordinary' | 'vegi' | 'needs';
 type Course = 'starter' | 'main' | 'dessert' | 'other';
-type Moment = { date: string; time: string };
+type Moment = MealMoment;
 type Choice = {
     id: string;
     name: string;
@@ -94,7 +99,6 @@ type Props = {
     sheet: Sheet | null;
     canPlan: boolean;
     choices: Choice[];
-    canPeople: boolean;
 };
 
 const groups = { ordinary: 'Gewoon', vegi: 'Vegi', needs: 'Intoleranties' };
@@ -169,11 +173,17 @@ function dateLabel(date: string): string {
     return dayLabel.format(new Date(date + 'T00:00:00Z'));
 }
 
-function DishSheet({ dish }: { dish: Dish }) {
+function DishSheet({ dish, onOpen, showTitle = true }: { dish: Dish; onOpen?: () => void; showTitle?: boolean }) {
     return (
         <article className="grid gap-3 rounded-lg border p-4 print:break-inside-avoid print:border-0 print:px-0">
             <header>
-                <h3 className="text-lg font-semibold">{dish.name}</h3>
+                {showTitle && <h3 className="text-lg font-semibold">
+                    {onOpen ? (
+                        <button type="button" className="text-left hover:underline" aria-haspopup="dialog" onClick={onOpen}>
+                            {dish.name}
+                        </button>
+                    ) : dish.name}
+                </h3>}
                 <p>
                     {dish.portions ?? 'Onbekend'} porties · {groupLabel(dish)} ·
                     v{dish.recipeVersion}
@@ -224,7 +234,7 @@ function DishSheet({ dish }: { dish: Dish }) {
 type CalendarActions = {
     open: (moment: Moment, dish: Card) => void;
     add: ((moment: Moment) => void) | null;
-    people: ((moment: Moment) => string) | null;
+    people: (selection: MealBreakdown) => void;
 };
 
 function MenuCell({
@@ -265,7 +275,19 @@ function MenuCell({
                                 </strong>
                             </>
                         );
-                        return (
+                        return actions ? (
+                            <button
+                                key={key}
+                                type="button"
+                                className={classes + ' hover:underline focus-visible:outline-2'}
+                                title={hint}
+                                aria-label={name}
+                                aria-haspopup="dialog"
+                                onClick={() => actions.people({ ...moment, scope: key === 'total' ? 'all' : key })}
+                            >
+                                {content}
+                            </button>
+                        ) : (
                             <div
                                 key={key}
                                 className={classes}
@@ -324,13 +346,15 @@ function MenuCell({
                     + Gerecht
                 </Button>
             )}
-            {actions?.people && (
-                <Link
-                    className="text-xs underline"
-                    href={actions.people(moment)}
+            {actions && (
+                <button
+                    type="button"
+                    className="w-fit text-xs underline"
+                    aria-haspopup="dialog"
+                    onClick={() => actions.people({ ...moment, scope: 'all' })}
                 >
                     Bekijk eters
-                </Link>
+                </button>
             )}
             {actions?.add &&
                 cell.advice.map((message) => (
@@ -453,14 +477,16 @@ function KitchenMenu(props: Props) {
         focus,
         canPlan,
         choices,
-        canPeople,
     } = props;
     const root = kitchen(organisation.id);
-    const base = root + '/projects/' + project.id + '/menu';
+    const projectUrl = root + '/projects/' + project.id;
+    const base = projectUrl + '/menu';
     const [draft, setDraft] = useState<Draft | null>(null);
     const [detail, setDetail] = useState<(Moment & { dish: Dish }) | null>(
         null,
     );
+    const [breakdown, setBreakdown] = useState<MealBreakdown | null>(null);
+    const dishRequest = useRef(0);
     const [search, setSearch] = useState('');
     const [printed, setPrinted] = useState<Pick<
         Props,
@@ -495,6 +521,7 @@ function KitchenMenu(props: Props) {
         if (failure instanceof KitchenRequestError && failure.accessLost) {
             setDraft(null);
             setDetail(null);
+            setBreakdown(null);
             setPrinted(null);
             setBlocked(true);
         }
@@ -509,11 +536,13 @@ function KitchenMenu(props: Props) {
     }, [focus]);
 
     const show = (moment: Moment, card: Card) => {
+        const request = ++dishRequest.current;
         setError(null);
         void kitchenRequest<{ sheet: Sheet | null }>(
             base + params('meal', moment),
         )
             .then(({ sheet: current }) => {
+                if (request !== dishRequest.current) return;
                 const dish = current?.dishes.find(
                     (item) => item.id === card.id,
                 );
@@ -525,9 +554,16 @@ function KitchenMenu(props: Props) {
                         'Dit gerecht staat niet meer op dit eetmoment. Laad het menu opnieuw.',
                     );
             })
-            .catch(fail);
+            .catch((failure: unknown) => {
+                if (request === dishRequest.current) fail(failure);
+            });
+    };
+    const showBreakdown = (selection: MealBreakdown) => {
+        dishRequest.current++;
+        setBreakdown(selection);
     };
     const edit = (moment: Moment, dish?: Card) => {
+        dishRequest.current++;
         setDetail(null);
         setSearch('');
         setError(null);
@@ -541,19 +577,6 @@ function KitchenMenu(props: Props) {
             version: dish?.version ?? 0,
         });
     };
-    const people = (moment: Moment) =>
-        root +
-        '/projects/' +
-        project.id +
-        '/day?' +
-        new URLSearchParams({
-            date: moment.date,
-            menuView: view,
-            menuTime: moment.time,
-            menuDate: moment.date,
-        }) +
-        '#moment-' +
-        moment.time;
     const reload = () => router.reload();
     const printCurrent = () => {
         const selected = date && view === 'meal' ? { date, time } : undefined;
@@ -764,7 +787,7 @@ function KitchenMenu(props: Props) {
                                     : {
                                           open: show,
                                           add: canPlan ? edit : null,
-                                          people: canPeople ? people : null,
+                                          people: showBreakdown,
                                       }
                             }
                         />
@@ -844,36 +867,35 @@ function KitchenMenu(props: Props) {
                                             + Gerecht
                                         </Button>
                                     )}
-                                    {canPeople && (
-                                        <Link
-                                            className="underline"
-                                            href={people(currentMeal)}
-                                        >
-                                            Bekijk eters
-                                        </Link>
-                                    )}
+                                    <Button
+                                        variant="outline"
+                                        aria-haspopup="dialog"
+                                        onClick={() => showBreakdown({ ...currentMeal, scope: 'all' })}
+                                    >
+                                        Bekijk eters
+                                    </Button>
                                 </div>
                             )}
                             {sheet.dishes.length === 0 && (
                                 <p>Nog geen gerecht gepland.</p>
                             )}
                             {sheet.dishes.map((dish) => (
-                                <div key={dish.id} className="grid gap-2">
-                                    <DishSheet dish={dish} />
-                                    {canPlan && currentMeal && (
-                                        <Button
-                                            variant="outline"
-                                            className="w-fit"
-                                            onClick={() =>
-                                                show(currentMeal, dish)
-                                            }
-                                        >
-                                            Gerecht beheren
-                                        </Button>
-                                    )}
-                                </div>
+                                <DishSheet
+                                    key={dish.id}
+                                    dish={dish}
+                                    onOpen={!print && currentMeal ? () => show(currentMeal, dish) : undefined}
+                                />
                             ))}
                         </>
+                    )}
+                    {breakdown && (
+                        <MealPortionsDialog
+                            projectUrl={projectUrl}
+                            selection={breakdown}
+                            mealLabel={times[breakdown.time] ?? 'Tussendoortje voormiddag'}
+                            archive={archive}
+                            onClose={() => setBreakdown(null)}
+                        />
                     )}
                     {detail && (
                         <Dialog
@@ -883,13 +905,20 @@ function KitchenMenu(props: Props) {
                             }}
                         >
                             <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-                                <DialogTitle>
-                                    {dateLabel(detail.date)} ·{' '}
-                                    {times[detail.time] ??
-                                        'Tussendoortje voormiddag'}
-                                </DialogTitle>
+                                <DialogTitle>{detail.dish.name}</DialogTitle>
+                                <DialogDescription>
+                                    {dateLabel(detail.date)} · {times[detail.time] ?? 'Tussendoortje voormiddag'}
+                                </DialogDescription>
                                 <Feedback text={error} />
-                                <DishSheet dish={detail.dish} />
+                                {(detail.dish.group === 'vegi' || detail.dish.group === 'needs') && (
+                                    <MealPortions
+                                        key={detail.dish.id}
+                                        projectUrl={projectUrl}
+                                        selection={{ date: detail.date, time: detail.time, scope: detail.dish.group }}
+                                        archive={archive}
+                                    />
+                                )}
+                                <DishSheet dish={detail.dish} showTitle={false} />
                                 <div className="flex flex-wrap gap-2">
                                     <Button asChild variant="outline">
                                         <a
@@ -904,13 +933,6 @@ function KitchenMenu(props: Props) {
                                             Keukenblad afdrukken
                                         </a>
                                     </Button>
-                                    {canPeople && (
-                                        <Button asChild variant="outline">
-                                            <Link href={people(detail)}>
-                                                Bekijk eters
-                                            </Link>
-                                        </Button>
-                                    )}
                                     {canPlan && (
                                         <Button
                                             variant="outline"

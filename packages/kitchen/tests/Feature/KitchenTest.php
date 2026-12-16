@@ -1205,6 +1205,53 @@ final class KitchenTest extends TestCase
         $this->actingAs($this->viewer)->get($catalogue)->assertForbidden();
     }
 
+    public function test_meal_popup_uses_current_portions_and_only_discloses_the_requested_names(): void
+    {
+        $api = $this->api();
+        $headers = $this->adminToken();
+        $date = '2027-07-12';
+        $web = '/organisations/'.$this->tenant->id.'/kitchen/projects/'.$this->project;
+        $crews = $api.'/projects/'.$this->project.'/crew/participants';
+        $vegi = $this->person('Robin', $headers);
+        $needs = $this->person('Mila', $headers);
+        $ordinary = $this->person('Alex', $headers);
+        $this->putJson($api.'/contacts/'.$vegi.'/diet', ['revision' => null, 'wishes' => ['vegetarian'], 'needs' => []], $headers)->assertNoContent();
+        $this->putJson($api.'/contacts/'.$needs.'/diet', [
+            'revision' => null, 'wishes' => ['vegetarian'], 'needs' => [['substance' => 'milk', 'type' => 'intolerance']],
+        ], $headers)->assertNoContent();
+        $this->postJson($crews, ['contacts' => [$vegi, $needs, $ordinary], 'apps' => [KitchenAccess::APP]], $headers)->assertNoContent();
+
+        $this->actingAs($this->admin)->putJson($web.'/day/counts', ['date' => $date, 'changes' => [
+            ['time' => 'breakfast', 'total' => 20, 'version' => 0],
+        ]])->assertNoContent();
+        $breakfast = $web.'/day/meal?date='.$date.'&time=breakfast&scope=';
+        $this->getJson($breakfast.'all')->assertOk()->assertExactJson([
+            'counts' => ['ordinary' => 18, 'vegi' => 1, 'needs' => 1, 'undecided' => 0, 'total' => 20],
+            'people' => ['vegi' => ['Robin Voorbeeldkind'], 'needs' => ['Mila Voorbeeldkind']],
+        ]);
+        $this->getJson($breakfast.'vegi')->assertOk()->assertExactJson([
+            'counts' => ['vegi' => 1], 'people' => ['vegi' => ['Robin Voorbeeldkind']],
+        ]);
+        $this->getJson($breakfast.'needs')->assertOk()->assertExactJson([
+            'counts' => ['needs' => 1], 'people' => ['needs' => ['Mila Voorbeeldkind']],
+        ]);
+        $this->getJson($breakfast.'ordinary')->assertOk()->assertExactJson([
+            'counts' => ['ordinary' => 18], 'people' => null,
+        ]);
+
+        $participant = DB::table('project_crew')->where('organisation_id', $this->tenant->id)->where('contact_id', $needs)->value('public_id');
+        $this->putJson($web.'/crew-meals/attendance', [
+            'participant' => $participant, 'date' => $date, 'time' => 'breakfast', 'present' => false, 'version' => 0,
+        ])->assertNoContent();
+        $this->getJson($breakfast.'needs')->assertOk()->assertExactJson(['counts' => ['needs' => 0], 'people' => ['needs' => []]]);
+        $this->getJson($web.'/day/meal?date='.$date.'&time=lunch&scope=needs')->assertOk()
+            ->assertJsonPath('people.needs.0', 'Mila Voorbeeldkind');
+
+        $this->actingAs($this->viewer)->getJson($breakfast.'all')->assertOk()
+            ->assertJsonPath('counts.total', 20)->assertJsonPath('people', null)
+            ->assertDontSee('Robin Voorbeeldkind')->assertDontSee('Mila Voorbeeldkind');
+    }
+
     private function grantArchiveNames(): void
     {
         $updated = DB::table('project_role_definitions')->where('organisation_id', $this->tenant->id)

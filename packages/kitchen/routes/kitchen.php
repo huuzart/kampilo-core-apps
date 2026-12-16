@@ -36,6 +36,9 @@ foreach (['web', 'api'] as $transport) {
             Route::prefix('/projects/{project}/day')->whereUuid('project')->name('day.')->group(function () use ($transport): void {
                 Route::get('/', [KitchenDayController::class, 'index'])->name('index');
                 Route::put('/counts', [KitchenDayController::class, 'counts'])->name('counts');
+                if ($transport === 'web') {
+                    Route::get('/meal', [KitchenDayController::class, 'meal'])->name('meal');
+                }
                 if ($transport === 'api') {
                     Route::get('/roster', [KitchenDayController::class, 'roster'])->name('roster');
                     Route::get('/details', [KitchenDayController::class, 'details'])->name('details');

@@ -15,6 +15,8 @@ import {
     Feedback,
     kitchen,
     KitchenScreen,
+    MealPortionsDialog,
+    type MealBreakdown,
     type Organisation,
 } from './shared';
 
@@ -256,6 +258,7 @@ export default function Day(props: Props) {
             ? { menuView, menuDate, menuTime }
             : null;
     const [blocked, setBlocked] = useState(false);
+    const [breakdown, setBreakdown] = useState<MealBreakdown | null>(null);
     const loseAccess = useCallback(() => setBlocked(true), []);
     const dayCells = useRef<Record<string, HTMLTableCellElement | null>>({});
     const calendarQuery = menuContext
@@ -266,7 +269,7 @@ export default function Day(props: Props) {
         <KitchenScreen
             organisation={organisation}
             title="Eters"
-            description="Bekijk het totaal aantal eters per eetmoment. Open een kampdag om de aantallen te wijzigen."
+            description="Klik op een aantal voor de verdeling per eetmoment. Open de kampdag om de aantallen te wijzigen."
             wide
         >
             {blocked ? (
@@ -371,12 +374,20 @@ export default function Day(props: Props) {
                                                     />
                                                 </Link>
                                             </th>
-                                            {Object.keys(times).map((time) => (
+                                            {Object.entries(times).map(([time, label]) => (
                                                 <td
                                                     key={time}
                                                     className="px-3 py-3 text-center tabular-nums"
                                                 >
-                                                    {day.totals[time] ?? '—'}
+                                                    <button
+                                                        type="button"
+                                                        className="min-h-8 min-w-8 rounded px-2 font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2"
+                                                        aria-haspopup="dialog"
+                                                        aria-label={`${label} · ${dayLabel.format(new Date(day.date))} · ${day.totals[time] ?? 'onbekend'} eters`}
+                                                        onClick={() => setBreakdown({ date: day.date, time, scope: 'all' })}
+                                                    >
+                                                        {day.totals[time] ?? '—'}
+                                                    </button>
                                                 </td>
                                             ))}
                                         </tr>
@@ -384,6 +395,14 @@ export default function Day(props: Props) {
                                 </tbody>
                             </table>
                         </div>
+                    )}
+                    {breakdown && (
+                        <MealPortionsDialog
+                            projectUrl={`${root}/projects/${project.id}`}
+                            selection={breakdown}
+                            mealLabel={times[breakdown.time]}
+                            onClose={() => setBreakdown(null)}
+                        />
                     )}
                     {date && props.rows.length > 0 && (
                         <KitchenDay

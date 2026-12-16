@@ -155,6 +155,40 @@ final class KitchenDayController
         return response()->noContent();
     }
 
+    public function meal(Request $request, string $organisation, string $project): Response
+    {
+        $context = $this->context($request);
+        $input = $request->validate([
+            'date' => ['required', 'date_format:Y-m-d'],
+            'time' => ['required', 'in:'.implode(',', array_keys(Meal::TIMES))],
+            'scope' => ['required', 'in:all,ordinary,vegi,needs'],
+            'archive' => ['sometimes', 'boolean'],
+        ]);
+        $archive = (bool) ($input['archive'] ?? false);
+        $ref = $this->access->project($context, $project, KitchenAccess::TOTALS, $archive);
+        $meal = Meal::key($ref, $input['date'], $input['time']);
+        $scope = $input['scope'];
+        $keys = $scope === 'all' ? ['ordinary', 'vegi', 'needs', 'undecided', 'total'] : [$scope];
+        $canReadNames = ! $archive && ($scope === 'all' || $scope === 'vegi' || $scope === 'needs')
+            && $this->access->permitsProject($context, $ref, KitchenAccess::PEOPLE)
+            && $this->access->permitsProject($context, $ref, KitchenAccess::NAMES);
+
+        return $this->privateJson(DB::transaction(function () use ($context, $ref, $meal, $keys, $canReadNames): array {
+            $servings = $this->diners->servings($context, $ref, $meal);
+            $counts = array_intersect_key($servings, array_flip($keys));
+            $people = null;
+            if ($canReadNames && ! $servings['expired']) {
+                $people = [];
+                foreach (array_intersect(['vegi', 'needs'], $keys) as $group) {
+                    $rows = ($servings[$group] ?? 0) > 0 ? $this->diners->categoryNames($context, $ref, $meal, $group) : [];
+                    $people[$group] = array_map(fn (array $row): string => (string) $row['name'], $rows);
+                }
+            }
+
+            return ['counts' => $counts, 'people' => $people];
+        }));
+    }
+
     public function roster(Request $request, string $organisation, string $project): Response
     {
         $context = $this->context($request);
