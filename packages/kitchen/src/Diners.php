@@ -50,8 +50,7 @@ final class Diners
         $overrides = collect();
         $crew = [];
         if (! $expired) {
-            $crew = $this->crew->counts($context, $project, $meals);
-            $managed = $this->crew->managedContacts($context, $project);
+            ['meals' => $crew, 'managed' => $managed] = $this->crew->counts($context, $project, $meals);
             $rows = $this->eaters($context, $project->id);
             if (! $roster) {
                 $rows->where('legacy_counted', true);

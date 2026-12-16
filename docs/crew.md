@@ -16,9 +16,9 @@ Vanuit Proviand neemt een nieuwe deelnemer standaard deel aan Proviand. Vanuit K
 
 Geef gewone eters als aantal in op **Eters**. De dagafwijkingen en een expliciet ingevulde nul blijven gelden. Iemand die gewoon aanwezig is in Crew levert geen extra gewone portie op.
 
-Vink in **Crew** aan wie deelneemt aan Proviand. Open daarna **Eters → Crew-eters** om een deelnemer op **Vegi** of **Intoleranties** te zetten. **Aanwezig** telt geen aparte portie. De bevoegde keukenploeg ziet de geregistreerde intoleranties en allergieën uit Connect bij de namen in Proviand. Wie als vegi is aangeduid en ook intoleranties of allergieën in Connect heeft telt één keer, bij **Intoleranties**.
+Vink in **Crew** aan wie deelneemt aan Proviand. Zonder aparte maaltijdkeuze tellen bevestigde intoleranties en allergieën uit Connect automatisch mee. Bij **Eters → Crew-eters** kies je eventueel **Vegi**, **Intoleranties** of **Geen aparte portie**. Een deelnemer met zowel een vegi-keuze als een bevestigde intolerantie telt één keer onder **Intoleranties**.
 
-Proviand respecteert de aanwezigheidsperiode uit Crew en eventuele afwijkingen bij **Aanwezigheid per eetmoment**. Een uitsluiting op een eetmoment wint van de dagstandaard. Het menu, het keukenblad en de receptporties voor de aankooplijst gebruiken dezelfde aantallen.
+Proviand respecteert de aanwezigheidsperiode uit Crew. Open **Afwezigheid** bij een Crew-eter, kies de datum en vervolgens **Hele dag** of één eetmoment. Een hele dag afwezig haalt de deelnemer uit alle tellingen die dag. Bij één gemiste maaltijd blijven de overige eetmomenten gelden. Het menu, het keukenblad en de receptporties voor de aankooplijst gebruiken dezelfde aantallen.
 
 ## Contract voor appbouwers
 

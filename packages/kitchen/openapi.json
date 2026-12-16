@@ -92,6 +92,10 @@
                                                         "type": "integer",
                                                         "minimum": 0
                                                     },
+                                                    "automatic": {
+                                                        "type": "boolean",
+                                                        "description": "Bevestigde intoleranties uit Connect worden gebruikt zonder expliciete maaltijdkeuze"
+                                                    },
                                                     "hasIntolerances": {
                                                         "type": "boolean"
                                                     }
