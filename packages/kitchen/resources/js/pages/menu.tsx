@@ -101,7 +101,6 @@ type Props = {
     choices: Choice[];
 };
 
-const groups = { ordinary: 'Gewoon', vegi: 'Vegi', needs: 'Intoleranties' };
 const countColumns = [
     {
         key: 'ordinary',
@@ -132,6 +131,13 @@ const countColumns = [
         tone: 'bg-sky-100 text-sky-950 dark:bg-sky-950 dark:text-sky-100',
     },
 ] as const;
+const fixedColumn = {
+    key: 'fixed',
+    label: 'Vaste porties',
+    tone: 'bg-muted text-foreground',
+} as const;
+const dishColumns = [...countColumns, fixedColumn];
+
 const courses = {
     starter: 'Voorgerecht',
     main: 'Hoofdgerecht',
@@ -160,9 +166,22 @@ function shift(day: string, delta: number): string {
     return date.toISOString().slice(0, 10);
 }
 
+function dishColumn(dish: Card) {
+    if (dish.fixed !== null) return fixedColumn;
+    const key = dish.group ?? 'total';
+    return countColumns.find((column) => column.key === key) ?? fixedColumn;
+}
+
+// Preserve the planner's existing order within each group, including equal portions.
+function orderedDishes<T extends Card>(dishes: readonly T[]): T[] {
+    return dishColumns.flatMap((column) =>
+        dishes.filter((dish) => dishColumn(dish) === column),
+    );
+}
+
 function groupLabel(dish: Card): string {
-    if (dish.fixed !== null) return 'Vaste porties';
-    return dish.group ? groups[dish.group] : 'Iedereen';
+    const column = dishColumn(dish);
+    return column.key === 'total' ? 'Iedereen' : column.label;
 }
 
 function momentId(moment: Moment): string {
@@ -304,10 +323,13 @@ function MenuCell({
             {cell.dishes.length === 0 && (
                 <span className="text-sm text-muted-foreground">—</span>
             )}
-            {cell.dishes.map((dish) => (
+            {orderedDishes(cell.dishes).map((dish) => (
                 <div
                     key={dish.id}
-                    className="rounded-md border bg-background p-2 text-sm print:border-0 print:p-0"
+                    className={
+                        'rounded-md border p-2 text-sm print:border-0 print:bg-transparent print:p-0 print:text-black ' +
+                        dishColumn(dish).tone
+                    }
                 >
                     {actions ? (
                         <button
@@ -328,7 +350,7 @@ function MenuCell({
                             </span>
                         </>
                     )}
-                    <span className="block text-xs text-muted-foreground">
+                    <span className="block text-xs">
                         {groupLabel(dish)} · v{dish.recipeVersion}
                     </span>
                 </div>
@@ -879,7 +901,7 @@ function KitchenMenu(props: Props) {
                             {sheet.dishes.length === 0 && (
                                 <p>Nog geen gerecht gepland.</p>
                             )}
-                            {sheet.dishes.map((dish) => (
+                            {orderedDishes(sheet.dishes).map((dish) => (
                                 <DishSheet
                                     key={dish.id}
                                     dish={dish}
@@ -1174,8 +1196,10 @@ function KitchenMenu(props: Props) {
                                                     : (draft.group ?? 'all')
                                             }
                                             onChange={(event) => {
-                                                const value =
-                                                    event.target.value;
+                                                const value = event.target.value;
+                                                const group = countColumns.find(
+                                                    (column) => column.key === value,
+                                                )?.key;
                                                 setDraft({
                                                     ...draft,
                                                     fixed:
@@ -1183,25 +1207,22 @@ function KitchenMenu(props: Props) {
                                                             ? (draft.fixed ?? 0)
                                                             : null,
                                                     group:
-                                                        value in groups
-                                                            ? (value as Group)
+                                                        group && group !== 'total'
+                                                            ? group
                                                             : null,
                                                 });
                                             }}
                                         >
-                                            <option value="all">
-                                                Voor alle eters
-                                            </option>
-                                            {Object.entries(groups).map(
-                                                ([key, label]) => (
-                                                    <option
-                                                        key={key}
-                                                        value={key}
-                                                    >
-                                                        Voor eetgroep {label}
-                                                    </option>
-                                                ),
-                                            )}
+                                            {countColumns.map(({ key, label }) => (
+                                                <option
+                                                    key={key}
+                                                    value={key === 'total' ? 'all' : key}
+                                                >
+                                                    {key === 'total'
+                                                        ? 'Voor alle eters'
+                                                        : 'Voor eetgroep ' + label}
+                                                </option>
+                                            ))}
                                             <option value="fixed">
                                                 Ander aantal porties
                                             </option>
