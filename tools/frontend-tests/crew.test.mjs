@@ -13,7 +13,7 @@ const ts = require("typescript");
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 
-function load(name, injected = {}) {
+function load(name, injected = {}, dependencies = {}) {
   const file = new URL("resources/js/composition-pages/projects/" + name, app);
   const js = ts.transpileModule(readFileSync(file, "utf8"), {
     compilerOptions: {
@@ -32,6 +32,7 @@ function load(name, injected = {}) {
   runInNewContext(js, {
     exports,
     require(module) {
+      if (Object.hasOwn(dependencies, module)) return dependencies[module];
       switch (module) {
         case "@inertiajs/react":
           return { Link: component("a") };
@@ -191,3 +192,153 @@ function zip(files) {
 
   return Buffer.concat([...locals, table, footer]);
 }
+
+function workbook(values) {
+  const rows = values.map(([line, name, id]) =>
+    '<row r="' + line + '">' + [name, id].map((value, i) =>
+      '<c r="' + (i ? 'B' : 'A') + line + '" t="inlineStr"><is><t>' + (value ?? '') + '</t></is></c>'
+    ).join('') + '</row>').join('');
+  return new File([zip({
+    "xl/workbook.xml": '<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet r:id="r1"/></sheets></workbook>',
+    "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="r1" Target="worksheets/sheet1.xml"/></Relationships>',
+    "xl/worksheets/sheet1.xml": '<worksheet><sheetData>' + rows + '</sheetData></worksheet>',
+  })], "proef.xlsx");
+}
+
+function importer() {
+  const { DOMParser } = new JSDOM("").window;
+  return load("crew-import.ts", { TextDecoder, DOMParser, Blob, DecompressionStream });
+}
+
+test("Crew keeps physical CSV and sparse Excel lines across blanks and skips empty rows", async () => {
+  const { parseCrewImport } = importer();
+  const csv = new File(['Naam;Contact-ID\r\nNoor;A\r\n ; \r\n\r\nFinn;B'], "proef.csv");
+  const xlsx = workbook([[1, "Naam", "Contact-ID"], [2, "Noor", "A"], [3, " "], [5, "Finn", "B"]]);
+  for (const file of [csv, xlsx]) {
+    const rows = await parseCrewImport(file);
+    assert.deepEqual(Array.from(rows, r => [r.line, r.name, r.contactId]), [[2, "Noor", "A"], [5, "Finn", "B"]]);
+  }
+  for (const n of [499, 500, 501]) {
+    const file = new File(["Contact-ID\n" + "A\n".repeat(n)], "limiet.csv");
+    if (n <= 500) assert.equal((await parseCrewImport(file)).length, n);
+    else await assert.rejects(() => parseCrewImport(file), /500/);
+  }
+});
+
+async function withCrewDialog(run) {
+  const dom = new JSDOM('<div id="root"></div>', { url: "https://example.test/" });
+  const { window } = dom;
+  const { document } = window;
+  const old = [globalThis.window, globalThis.document, globalThis.IS_REACT_ACT_ENVIRONMENT];
+  Object.assign(globalThis, { window, document, IS_REACT_ACT_ENVIRONMENT: true });
+  const { createRoot } = require("react-dom/client");
+  const root = createRoot(document.querySelector("#root"));
+  const files = importer();
+  const calls = [];
+  let delayed;
+  const request = async (url, method, data) => {
+    calls.push({ url, data });
+    if (url.endsWith("/participants")) return { added: data.contacts.length };
+    if (url.includes("/candidates")) return { items: [{ id: "M", name: "Manueel" }], next: null };
+    const result = { rows: data.rows.map((r, i) => ({
+      row: i + 1, name: r.contactId === "F" ? "Finn" : r.name, contactId: r.contactId, matches: [],
+      status: r.contactId === "F" && r.name !== "Finn" ? "conflict" : "new", sourceName: r.name,
+    })) };
+    if (delayed) await delayed;
+    return result;
+  };
+  const page = load("crew.tsx", { window, document, URLSearchParams }, {
+    "./crew-import": files,
+    "./crew-request": { crewRequest: request, crewError: (e) => e.message },
+    "@inertiajs/react": { Link: "a", router: { reload() {} } },
+    "@kampilo/ui/components/dialog": {
+      Dialog: ({ children }) => React.createElement("section", {}, children), DialogContent: "div", DialogTitle: "h3", DialogHeader: "header", DialogDescription: "p",
+    },
+  }).default;
+  const button = (text) => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === text);
+  const click = async (text) => {
+    const control = button(text);
+    assert.ok(control && !control.disabled, "Clickable " + text);
+    await React.act(async () => { control.click(); });
+  };
+  const change = async (input, value) => {
+    assert.ok(input && !input.disabled);
+    if (typeof value === "string") input.value = value;
+    else Object.defineProperty(input, "files", { configurable: true, value: [value] });
+    await React.act(async () => { input.dispatchEvent(new window.Event("change", { bubbles: true })); });
+  };
+  const mode = (value) => change(document.querySelector("section select"), value);
+  const choose = (file) => change(document.querySelector('input[type="file"]'), file);
+  const canConfirm = () => !!button("Toevoegen bevestigen") && !button("Toevoegen bevestigen").disabled;
+  const delay = () => {
+    let release;
+    delayed = new Promise((resolve) => { release = resolve; });
+    return async () => { delayed = undefined; await React.act(async () => { release(); }); };
+  };
+  try {
+    await React.act(async () => root.render(React.createElement(page, {
+      organisation: { id: "test" }, project: { name: "Proef" }, path: "/crew", filters: {}, items: [],
+      apps: [], total: 0, canLookup: true, canAdd: true, returnName: "Kompas", returnHref: "/",
+    })));
+    await click("Personen toevoegen");
+    await mode("file");
+    await run({ document, click, mode, choose, canConfirm, delay, calls });
+  } finally {
+    await React.act(async () => root.unmount());
+    [globalThis.window, globalThis.document, globalThis.IS_REACT_ACT_ENVIRONMENT] = old;
+    window.close();
+  }
+}
+
+const valid = () => workbook([[1, "Naam", "Contact-ID"], [2, "Aline", "A"], [3, "Bob", "B"], [4, "Cleo", "C"]]);
+
+test("Crew invalidates preview A on unreadable XLSX, empty CSV and oversize file and submits only C", async () => {
+  await withCrewDialog(async ({ document, click, choose, canConfirm, calls }) => {
+    for (const file of [new File(["bad"], "B.xlsx"), new File([], "B.csv"), new File([new Uint8Array(2100000)], "B.csv")]) {
+      await choose(valid());
+      await click("Voorbeeld controleren");
+      assert.ok(canConfirm());
+      await choose(file);
+      assert.ok(document.querySelector('[role="alert"]'));
+      assert.equal(canConfirm(), false);
+      assert.doesNotMatch(document.body.textContent, /Aline/);
+    }
+    await choose(new File(["Naam;Contact-ID\nCato;D"], "C.csv"));
+    await click("Voorbeeld controleren");
+    await click("Toevoegen bevestigen");
+    assert.deepEqual(Array.from(calls.at(-1).data.contacts), ["D"]);
+    assert.equal(calls.at(-1).data.rows[0].name, "Cato");
+  });
+});
+
+test("Crew ignores a late preview after the file changes and requires a new check", async () => {
+  await withCrewDialog(async ({ document, click, choose, canConfirm, delay }) => {
+    await choose(valid());
+    const release = delay();
+    await click("Voorbeeld controleren");
+    await choose(new File(["Naam;Contact-ID\nCato;D"], "C.csv"));
+    await release();
+    assert.equal(canConfirm(), false);
+    assert.doesNotMatch(document.body.textContent, /Aline/);
+    await click("Voorbeeld controleren");
+    assert.ok(canConfirm());
+    assert.match(document.body.textContent, /Cato/);
+  });
+});
+
+test("Crew shows conflicting names and original line in both formats and requires an explicit choice", async () => {
+  for (const file of [workbook([[1, "Naam", "Contact-ID"], [5, "Noor", "F"]]), new File(["Naam;Contact-ID\n\n\n\nNoor;F"], "conflict.csv")]) {
+    await withCrewDialog(async ({ document, click, choose, canConfirm, mode }) => {
+      await choose(file);
+      await click("Voorbeeld controleren");
+      assert.equal(canConfirm(), false);
+      for (const term of [/Regel 5/, /Noor/, /Finn/]) assert.match(document.body.textContent, term);
+      await click("Gebruik Finn");
+      assert.equal(canConfirm(), false);
+      await click("Voorbeeld controleren");
+      assert.ok(canConfirm());
+      await mode("people");
+      assert.equal(canConfirm(), false);
+    });
+  }
+});

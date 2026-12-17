@@ -132,6 +132,118 @@ final class ProjectWorkflowTest extends TestCase
         $this->assertDatabaseHas('projects', ['public_id' => $id, 'version' => 1]);
     }
 
+    /** @return array{string,string,array<string,string>} */
+    private function crewProject(): array
+    {
+        $role = DB::table('membership_roles')->where('organisation_id', $this->organisation->id)->value('role_id');
+        foreach (['projects.crew.read', 'projects.crew.manage', 'core.contacts.lookup'] as $permission) {
+            DB::table('role_permissions')->insert(['organisation_id' => $this->organisation->id, 'role_id' => $role, 'permission' => $permission]);
+        }
+        $this->actingAs($this->manager);
+        $records = app(ProjectRecords::class);
+        $context = $this->context($this->manager, $this->organisation);
+        $type = $records->saveType($context, ['name' => 'Proef', 'app_ids' => []]);
+        $input = ['name' => 'Fictieve zomerweek', 'type_id' => $type, 'status' => 'concept', 'starts_on' => '2027-07-17', 'ends_on' => '2027-07-30'];
+        $id = $records->create($context, $input + ['submission_id' => (string) Str::uuid()]);
+
+        return [$this->web().'/'.$id, $id, $input];
+    }
+
+    private function person(string $name, ?Organisation $tenant = null): string
+    {
+        $org = ($tenant ?? $this->organisation)->id;
+        $id = (string) Str::uuid7();
+        $key = DB::table('contacts')->insertGetId([
+            'organisation_id' => $org, 'public_id' => $id, 'first_name' => $name, 'last_name' => 'Voorbeeld',
+            'locale' => 'nl', 'version' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        app(\App\Contacts\CatalogProfiles::class)->initializePerson($org, $key);
+
+        return $id;
+    }
+
+    public function test_crew_preview_requires_a_decision_on_different_names_and_hides_foreign_contacts(): void
+    {
+        [$url] = $this->crewProject();
+        $id = $this->person('Finn');
+        $this->person('Finn');
+        $foreign = $this->person('Afgeschermd', $this->tenant('Andere proefvereniging'));
+        $rows = [['contactId' => $id, 'name' => 'Noor Voorbeeld'], ['name' => 'Finn Voorbeeld'], ['contactId' => $foreign]];
+        $this->postJson($url.'/crew/preview', ['rows' => $rows, 'apps' => []])->assertOk()
+            ->assertJsonPath('rows.0.status', 'conflict')->assertJsonPath('rows.0.name', 'Finn Voorbeeld')
+            ->assertJsonPath('rows.0.sourceName', 'Noor Voorbeeld')
+            ->assertJsonPath('rows.1.status', 'invalid')->assertJsonCount(2, 'rows.1.matches')
+            ->assertJsonPath('rows.2.contactId', null)->assertJsonPath('rows.2.status', 'invalid')
+            ->assertDontSee('Afgeschermd')->assertDontSee($foreign);
+        $this->assertDatabaseCount('project_crew', 0);
+    }
+
+    public function test_crew_rechecks_source_rows_at_commit_after_a_rename_and_on_retry(): void
+    {
+        [$url] = $this->crewProject();
+        $id = $this->person('Noor');
+        $rows = [['contactId' => $id, 'name' => 'Noor Voorbeeld']];
+        $this->postJson($url.'/crew/preview', ['rows' => $rows, 'apps' => []])->assertOk()->assertJsonPath('rows.0.status', 'new');
+        DB::table('contacts')->where('public_id', $id)->update(['first_name' => 'Nora']);
+        $post = ['contacts' => [$id], 'apps' => [], 'rows' => $rows];
+        $this->postJson($url.'/crew/participants', $post)->assertUnprocessable();
+        $this->assertDatabaseCount('project_crew', 0);
+        $this->postJson($url.'/crew/preview', ['rows' => $rows, 'apps' => []])->assertOk()->assertJsonPath('rows.0.status', 'conflict');
+        $post['rows'][0]['name'] = 'Nora Voorbeeld';
+        $this->postJson($url.'/crew/participants', array_replace($post, ['contacts' => [$this->person('Ander')]]))->assertUnprocessable();
+        $this->postJson($url.'/crew/participants', $post)->assertOk()->assertJsonPath('added', 1);
+        $this->postJson($url.'/crew/participants', $post)->assertOk()->assertJsonPath('added', 0);
+        $this->assertDatabaseCount('project_crew', 1);
+    }
+
+    /** @return array{string,string,array<string,string>,string} */
+    private function scheduledCrew(): array
+    {
+        [$url, $project, $input] = $this->crewProject();
+        $ids = [$this->person('Noor'), $this->person('Amélie'), $this->person('Lotte')];
+        $this->postJson($url.'/crew/participants', ['contacts' => $ids, 'apps' => []])->assertNoContent();
+        $participants = DB::table('project_crew')->where('project_id', $project)->pluck('public_id', 'contact_id');
+        foreach ([['2027-07-20', '2027-07-20'], [null, '2027-07-21']] as $i => [$start, $end]) {
+            $this->patchJson($url.'/crew/participants/'.$participants[$ids[$i]].'/period', ['startsOn' => $start, 'endsOn' => $end, 'version' => 1])->assertNoContent();
+        }
+
+        return [$url, $project, $input, $participants[$ids[0]]];
+    }
+
+    public function test_crew_checks_both_project_boundaries_before_writing_and_keeps_fixed_dates(): void
+    {
+        [$url, $project, $input, $noor] = $this->scheduledCrew();
+        foreach (['starts_on' => '2027-07-21', 'ends_on' => '2027-07-19'] as $field => $date) {
+            $this->patchJson($url, array_replace($input, [$field => $date, 'version' => 1]))
+                ->assertUnprocessable()->assertJsonValidationErrors($field)->assertSee('Noor Voorbeeld');
+        }
+        $this->assertDatabaseHas('projects', ['public_id' => $project, 'version' => 1, 'starts_on' => '2027-07-17', 'ends_on' => '2027-07-30']);
+        $this->assertDatabaseHas('project_crew', ['public_id' => $noor, 'starts_on' => '2027-07-20', 'ends_on' => '2027-07-20']);
+        $this->patchJson($url, array_replace($input, ['starts_on' => '2027-07-20', 'ends_on' => '2027-07-21', 'version' => 1]))->assertRedirect();
+    }
+
+    public function test_crew_restore_cannot_revive_a_period_outside_the_changed_project(): void
+    {
+        [$url, $project, $input, $noor] = $this->scheduledCrew();
+        $archive = $url.'/crew/participants/'.$noor.'/archive';
+        $this->patchJson($archive, ['archived' => true, 'version' => 2])->assertNoContent();
+        $this->patchJson($url, array_replace($input, ['starts_on' => '2027-07-21', 'version' => 1]))->assertRedirect();
+        $this->patchJson($archive, ['archived' => false, 'version' => 3])->assertUnprocessable();
+        $this->assertNotNull(DB::table('project_crew')->where('public_id', $noor)->value('archived_at'));
+        $this->patchJson($url, $input + ['version' => 2])->assertRedirect();
+        $this->patchJson($archive, ['archived' => false, 'version' => 3])->assertNoContent();
+        $this->assertDatabaseHas('project_crew', ['public_id' => $noor, 'version' => 4, 'archived_at' => null, 'starts_on' => '2027-07-20']);
+    }
+
+    public function test_crew_day_counts_follow_open_ends_and_preserve_project_total(): void
+    {
+        [$url] = $this->scheduledCrew();
+        foreach ([19 => 2, 20 => 3, 21 => 2, 22 => 1] as $day => $count) {
+            $this->get($url.'/crew?date=2027-07-'.$day)->assertInertia(fn (Assert $page) => $page
+                ->where('total', 3)->has('items', $count)->where('plannedTotal', $count));
+        }
+    }
+
     private function tenant(string $name): Organisation
     {
         $tenant = Organisation::query()->create(['name' => $name]);
