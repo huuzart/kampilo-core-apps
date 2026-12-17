@@ -146,27 +146,44 @@ export function MealCounts({
     total,
     onSelect,
     large = false,
+    inTable = false,
 }: {
     label: string;
     groups: Record<MealGroup, number | null>;
     total: number | null;
     onSelect?: (scope: MealBreakdown['scope']) => void;
     large?: boolean;
+    inTable?: boolean;
 }) {
     return (
         <div
-            className="grid grid-cols-4 gap-1 print:[print-color-adjust:exact]"
+            className={inTable ? 'grid grid-cols-4' : 'grid grid-cols-4 gap-1 print:[print-color-adjust:exact]'}
             role="group"
             aria-label={'Eetgroepen · ' + label}
         >
             {countColumns.map(({ key, label: group, short, hint, tone }) => {
                 const count = key === 'total' ? total : groups[key];
-                const classes =
-                    'grid min-w-0 justify-items-center gap-0.5 rounded px-0.5 leading-tight ' +
-                    (large ? 'py-2 text-xs sm:text-sm ' : 'py-1 text-[0.625rem] ') +
-                    tone;
                 const name = group + ': ' + (count ?? 'onbekend');
-                const content = (
+                const classes = inTable
+                    ? 'grid min-h-11 min-w-0 place-items-center -outline-offset-2 md:min-h-10 ' +
+                      (key === 'total'
+                          ? 'bg-sky-50 text-sky-950 hover:bg-sky-100 dark:bg-sky-950/60 dark:text-sky-100 dark:hover:bg-sky-900'
+                          : 'hover:bg-foreground/10')
+                    : 'grid min-w-0 justify-items-center gap-0.5 rounded px-0.5 leading-tight ' +
+                      (large ? 'py-2 text-xs sm:text-sm ' : 'py-1 text-[0.625rem] ') +
+                      tone;
+                const content = inTable ? (
+                    <strong
+                        className={
+                            'tabular-nums ' +
+                            (key === 'total' ? 'font-bold ' : 'font-medium ') +
+                            (count === 0 || count === null ? 'text-muted-foreground ' : '') +
+                            ((count ?? 0) >= 10000 ? 'text-[0.625rem] tracking-tight' : 'text-sm')
+                        }
+                    >
+                        {count ?? '—'}
+                    </strong>
+                ) : (
                     <>
                         {large ? (
                             <span>
@@ -183,8 +200,8 @@ export function MealCounts({
                     <button
                         key={key}
                         type="button"
-                        className={classes + ' hover:underline focus-visible:outline-2'}
-                        title={hint}
+                        className={classes + ' cursor-pointer hover:underline focus-visible:outline-2'}
+                        title={inTable ? label + ' · ' + name : hint}
                         aria-label={name}
                         aria-haspopup="dialog"
                         onClick={() => onSelect(key === 'total' ? 'all' : key)}

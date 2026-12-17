@@ -117,22 +117,41 @@ test('Proviand keeps the count order and colour for each dish across menu layout
         }
     }
     const colours = ['amber', 'emerald', 'violet', 'sky'];
-    const assertCounts = (root) => {
+    const assertCounts = (root, legend) => {
         const row = root.querySelector('[aria-label^="Eetgroepen"]');
         assert.ok(row);
         const cells = [...row.children];
         assert.deepEqual(cells.map((cell) => cell.querySelector('strong').textContent), ['10', '4', '—', '14']);
+        const labels = legend ? [...legend.children] : cells;
         for (const [i, colour] of colours.entries()) {
-            assert.ok(cells[i].classList.contains('bg-' + colour + '-100'));
-            assert.ok(cells[i].classList.contains('dark:bg-' + colour + '-950'));
+            assert.ok(labels[i].classList.contains('bg-' + colour + '-100'));
+            assert.ok(labels[i].classList.contains('dark:bg-' + colour + '-950'));
         }
     };
     const day = new JSDOM(renderToStaticMarkup(React.createElement(Day, {
         organisation: { id: 'group' }, project: { id: 'summer', name: 'Test' },
-        rows: [], times: { lunch: 'Lunch' }, days: [{ date, totals: { lunch: 14 }, groups: { lunch: moment.groups } }],
+        rows: [], times: { lunch: 'Lunch', supper: 'Avondmaal' },
+        days: [date, '2027-07-21'].map((day) => ({
+            date: day, totals: { lunch: 14, supper: 0 },
+            groups: { lunch: moment.groups, supper: { ordinary: 0, vegi: 0, needs: 0 } },
+        })),
     }))).window.document;
-    assertCounts(day);
-    assert.equal(day.querySelectorAll('td button[aria-haspopup="dialog"]').length, 4);
+    const legends = day.querySelectorAll('th [data-meal-labels]');
+    assert.equal(legends.length, 4); // Per meal in the desktop header, per day on mobile.
+    for (const legend of legends) {
+        assert.deepEqual([...legend.children].map((item) => item.textContent), ['Vlees', 'Vegi', 'Intol.', 'Totaal']);
+        assertCounts(day, legend);
+    }
+    assert.equal(day.querySelectorAll('td button[aria-haspopup="dialog"]').length, 16);
+    const lunch = [...day.querySelectorAll('td:first-of-type button')].slice(0, 4);
+    assert.deepEqual(lunch.map((el) => el.textContent), ['10', '4', '—', '14']);
+    assert.deepEqual(lunch.map((el) => el.getAttribute('aria-label')), ['Vlees: 10', 'Vegi: 4', 'Intolerantie: onbekend', 'Totaal: 14']);
+    assert.equal(day.querySelectorAll('td button[aria-label="Totaal: 0"]').length, 2);
+    for (const cell of day.querySelectorAll('tbody td')) {
+        assert.ok(cell.classList.contains('border-black'));
+        assert.ok(cell.classList.contains('border-t'));
+        assert.ok(cell.classList.contains('md:border-l'));
+    }
     for (const print of [true, false]) {
         const sheet = screen('meal', print);
         assertCounts(sheet);

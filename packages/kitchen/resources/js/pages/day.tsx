@@ -12,6 +12,7 @@ import { useCallback, useRef, useState } from 'react';
 import { selectClass } from './diet-fields';
 import { kitchenRequest, KitchenRequestError } from './kitchen-request';
 import {
+    countColumns,
     Feedback,
     kitchen,
     KitchenScreen,
@@ -63,6 +64,21 @@ const dayLabel = new Intl.DateTimeFormat('nl-BE', {
     month: 'short',
     timeZone: 'UTC',
 });
+
+function MealLabels() {
+    return (
+        <span
+            data-meal-labels=""
+            className="grid grid-cols-4 text-center text-[0.6875rem] font-semibold xl:text-xs"
+        >
+            {countColumns.map(({ key, short, tone, hint }) => (
+                <span key={key} className={'py-1.5 ' + tone} title={hint}>
+                    {short}
+                </span>
+            ))}
+        </span>
+    );
+}
 
 function DayCountForm({
     rows,
@@ -318,12 +334,12 @@ export default function Day(props: Props) {
                             Kompas.
                         </p>
                     ) : (
-                        <div className="min-w-0 overflow-x-auto rounded-lg border bg-background">
-                            <table className="block w-full border-collapse text-sm md:table md:min-w-[66rem] md:table-fixed">
+                        <div className="min-w-0 rounded-lg border border-black bg-card md:max-h-[80dvh] md:overflow-auto dark:border-neutral-400">
+                            <table className="block w-full border-separate border-spacing-0 text-sm md:table md:min-w-[68rem] md:table-fixed">
                                 <caption className="sr-only">
                                     Aantal eters per kampdag, eetmoment en eetgroep
                                 </caption>
-                                <thead className="hidden bg-muted text-left md:table-header-group">
+                                <thead className="sticky top-0 z-20 hidden bg-muted text-left md:table-header-group">
                                     <tr>
                                         <th scope="col" className="sticky left-0 z-10 w-28 bg-muted px-3 py-3">
                                             Kampdag
@@ -333,9 +349,12 @@ export default function Day(props: Props) {
                                                 <th
                                                     key={time}
                                                     scope="col"
-                                                    className="px-3 py-3 text-center"
+                                                    className="border-l border-black p-0 text-center align-bottom dark:border-neutral-400"
                                                 >
-                                                    {label}
+                                                    <span className="grid min-h-12 place-items-center px-2 py-1 leading-tight">
+                                                        {label}
+                                                    </span>
+                                                    <MealLabels />
                                                 </th>
                                             ),
                                         )}
@@ -345,11 +364,11 @@ export default function Day(props: Props) {
                                     {days.map((day) => (
                                         <tr
                                             key={day.date}
-                                            className="grid gap-2 border-t p-3 hover:bg-muted/40 sm:grid-cols-2 md:table-row md:p-0"
+                                            className="block border-t border-black first:border-t-0 md:table-row md:border-t-0 md:even:bg-muted/40 md:focus-within:bg-muted md:hover:bg-muted dark:border-neutral-400"
                                         >
                                             <th
                                                 scope="row"
-                                                className="col-span-full bg-background text-left whitespace-nowrap md:sticky md:left-0 md:z-10"
+                                                className="sticky top-0 z-10 grid grid-cols-[7rem_1fr] items-center border-black bg-muted p-0 text-left whitespace-nowrap md:top-auto md:left-0 md:table-cell md:border-t md:bg-card dark:border-neutral-400"
                                                 ref={(element) => {
                                                     dayCells.current[day.date] =
                                                         element;
@@ -365,7 +384,7 @@ export default function Day(props: Props) {
                                                         })
                                                     }
                                                     preserveScroll
-                                                    className="flex items-center gap-1 py-3 font-semibold text-primary hover:underline md:px-2"
+                                                    className="flex min-h-11 items-center gap-1 px-2 font-semibold text-primary hover:underline md:min-h-10"
                                                     aria-haspopup="dialog"
                                                 >
                                                     {dayLabel.format(
@@ -376,16 +395,20 @@ export default function Day(props: Props) {
                                                         aria-hidden="true"
                                                     />
                                                 </Link>
+                                                <span className="md:hidden">
+                                                    <MealLabels />
+                                                </span>
                                             </th>
                                             {Object.entries(times).map(([time, label]) => (
                                                 <td
                                                     key={time}
-                                                    className="min-w-0 text-center md:px-1 md:py-2"
+                                                    className="grid min-w-0 grid-cols-[7rem_1fr] border-t border-black p-0 text-center md:table-cell md:border-l dark:border-neutral-400"
                                                 >
-                                                    <span className="mb-1 block text-left font-medium md:hidden">
+                                                    <span className="self-center px-2 text-left text-xs leading-tight font-medium md:hidden">
                                                         {label}
                                                     </span>
                                                     <MealCounts
+                                                        inTable
                                                         label={dayLabel.format(new Date(day.date)) + ' · ' + label}
                                                         groups={day.groups[time]}
                                                         total={day.totals[time]}
