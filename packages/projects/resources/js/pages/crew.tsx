@@ -8,7 +8,7 @@ import {
   DialogTitle,
 } from "@kampilo/ui/components/dialog";
 import { Input } from "@kampilo/ui/components/input";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { parseCrewImport } from "./crew-import";
 import { crewError, crewRequest } from "./crew-request";
 import { Screen, projectLayout, type ScreenProps } from "./shared";
@@ -457,6 +457,7 @@ function AddPeople({ props, close }: { props: Props; close: (added?: number, ski
   // Every asynchronous reader owns one revision. Only the current one may publish results or reset busy.
   const invalidate = () => {
     revision.current++;
+    setReturned("");
     setPreview(null);
     setError("");
     setBusy(false);
@@ -476,6 +477,48 @@ function AddPeople({ props, close }: { props: Props; close: (added?: number, ski
       if (current === revision.current) setBusy(false);
     }
   };
+  const [returnToken] = useState(() => window.crypto.randomUUID());
+  const reading = useRef(false);
+  reading.current = busy;
+  const [returned, setReturned] = useState("");
+  useEffect(() => {
+    if (!props.contactUrl || !window.BroadcastChannel) return;
+    const channel = new window.BroadcastChannel("kampilo.contact." + returnToken);
+    let active = true;
+    channel.onmessage = async ({ data }) => {
+      if (data?.organisation !== props.organisation.id || typeof data.id !== "string" ||
+          !/^[0-9a-f-]{36}$/i.test(data.id) || submitting.current) return;
+      if (reading.current || fileError || pendingFile || selected.length >= 500) {
+        setError("Contact opgeslagen in Connect. Rond eerst de huidige keuze af en zoek het daarna op.");
+        return;
+      }
+      // Never trust a label or permission from another tab. Resolve through the active project.
+      invalidate();
+      const request = revision.current;
+      setBusy(true);
+      try {
+        const { rows } = await crewRequest<{ rows: Preview[] }>(props.path + "/preview", "POST", {
+          rows: [{ contactId: data.id }], apps,
+        });
+        if (!active || request !== revision.current) return;
+        const person = rows[0];
+        if (person?.contactId !== data.id || !person.name || !["new", "existing"].includes(person.status)) {
+          setError("Dit contact is niet beschikbaar. Controleer het in Connect.");
+          return;
+        }
+        setSelected((old) => old.some((row) => row.contactId === person.contactId)
+          ? old : [...old, { contactId: data.id, name: person.name }]);
+        setReturned(person.name + " staat in de selectie. Controleer het voorbeeld om verder te gaan.");
+        channel.postMessage({ accepted: person.contactId, organisation: props.organisation.id });
+      } catch (reason) {
+        if (active && request === revision.current) setError(crewError(reason));
+      } finally {
+        if (active && request === revision.current) setBusy(false);
+      }
+    };
+    return () => { active = false; channel.close(); };
+  }, [returnToken, props.contactUrl, props.path, props.organisation.id, apps, fileError, pendingFile, selected.length]);
+
   const chooseFile = (file: File) => {
     invalidate();
     setPendingFile(null);
@@ -697,10 +740,11 @@ function AddPeople({ props, close }: { props: Props; close: (added?: number, ski
             </Button>
           )}
           {props.contactUrl && (
-            <a className="text-sm underline" href={props.contactUrl} data-keep-trail="" target="_blank" rel="noreferrer">
+            <a className="text-sm underline" href={props.contactUrl + "#new-person=" + returnToken} data-keep-trail="" target="_blank" rel="noreferrer">
               Nieuw contact in Connect
             </a>
           )}
+          {returned && <p role="status">{returned}</p>}
           {pendingFile && (
             <div className="grid gap-2 rounded-md border p-3">
               <p>{pendingFile.length} bestandsregels en {selected.length} eerder gekozen personen. Wat wil je behouden?</p>

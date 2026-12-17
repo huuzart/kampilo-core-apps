@@ -241,11 +241,17 @@ async function withCrewDialog(run) {
     if (url.endsWith("/participants")) return { added: data.contacts.length };
     if (url.includes("/candidates")) return { items: [{ id: "M", name: "Manueel" }], next: null };
     const result = { rows: data.rows.map((r, i) => ({
-      row: i + 1, name: r.contactId === "F" ? "Finn" : r.name, contactId: r.contactId, matches: [],
+      row: i + 1, name: r.contactId === "F" ? "Finn" : r.name ?? "Vera Voorbeeld", contactId: r.contactId, matches: [],
       status: r.contactId === "F" && r.name !== "Finn" ? "conflict" : "new", sourceName: r.name,
     })) };
     if (delayed) await delayed;
     return result;
+  };
+  let channel;
+  window.BroadcastChannel = class {
+    constructor(name) { this.name = name; channel = this; }
+    close() {}
+    postMessage(data) { this.sent = data; }
   };
   const page = load("crew.tsx", { window, document, URLSearchParams }, {
     "./crew-import": files,
@@ -281,9 +287,9 @@ async function withCrewDialog(run) {
       apps: [], total: 0, canLookup: true, canAdd: true, returnName: "Kompas", returnHref: "/",
     })));
     await click("Personen toevoegen");
-    assert.ok(document.querySelector('a[data-keep-trail][target="_blank"][href="/organisations/test/contacts"]'));
+    assert.ok(document.querySelector('a[data-keep-trail][target="_blank"][href^="/organisations/test/contacts#new-person="]'));
     await mode("file");
-    await run({ document, click, mode, choose, canConfirm, delay, calls });
+    await run({ document, click, mode, choose, canConfirm, delay, calls, channel: () => channel });
   } finally {
     await React.act(async () => root.unmount());
     [globalThis.window, globalThis.document, globalThis.IS_REACT_ACT_ENVIRONMENT] = old;
@@ -392,4 +398,33 @@ test("Crew reads the same seven nonblank mixed rows from both formats and a hund
     [i + 2, "Persoon" + i, "P" + i])]));
   assert.equal(complete.length, 100);
   assert.equal(new Set(complete.map(r => r.contactId)).size, 100);
+});
+
+test("Connect opens directly and Crew rechecks the returned ID before extending the manual selection", async () => {
+  await withCrewDialog(async ({ document, click, mode, canConfirm, calls, channel }) => {
+    await mode("people");
+    await click("Zoeken");
+    await click("Selecteren");
+    await click("Voorbeeld controleren");
+    assert.ok(canConfirm());
+    const link = document.querySelector("a[data-keep-trail]");
+    const token = link.hash.split("=")[1];
+    assert.equal(channel().name, "kampilo.contact." + token);
+    const id = "11b6afc2-9fd9-45cb-8b5a-1b330b60f1ac";
+    const receive = (organisation) => React.act(async () => {
+      await channel().onmessage({ data: { id, organisation, name: "Niet vertrouwen" } });
+    });
+    const before = calls.length;
+    await receive("elsewhere");
+    assert.equal(calls.length, before);
+    await receive("test");
+    assert.equal(canConfirm(), false);
+    assert.equal(calls.at(-1).data.rows[0].contactId, id);
+    assert.match(document.body.textContent, /Vera Voorbeeld staat in de selectie/);
+    assert.doesNotMatch(document.body.textContent, /Niet vertrouwen/);
+    assert.equal(calls.filter(c => c.url.endsWith("/participants")).length, 0);
+    await click("Voorbeeld controleren");
+    assert.ok(canConfirm());
+    assert.deepEqual(Array.from(calls.at(-1).data.rows, row => row.contactId), ["M", id]);
+  });
 });
