@@ -7,7 +7,7 @@ const require = createRequire(new URL('../../apps/core/package.json', import.met
 const ts = require('typescript');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
-const tag = name => ({ asChild, variant, ...props }) => React.createElement(name, props);
+const tag = name => ({ asChild, variant, preserveScroll, ...props }) => React.createElement(name, props);
 const views = {
     '@inertiajs/react': { Link: tag('a'), Head: tag('title') },
     '@kampilo/ui': {},
@@ -57,17 +57,25 @@ test('Proviand displays decimal quantities with a comma and keeps their precisio
 test('Proviand keeps the count order and colour for each dish across menu layouts and kitchen sheets', () => {
     const uiRequire = createRequire(new URL('../../packages/ui/package.json', import.meta.url));
     const { JSDOM } = uiRequire('jsdom');
-    const { default: Menu } = load('kitchen/menu', {
+    const shared = load('kitchen/shared', {
+        '@kampilo/ui/components/dialog': {},
+        './kitchen-request': {},
+    });
+    const dependencies = {
         '@kampilo/ui/components/dialog': {},
         '@kampilo/ui/components/rich-text-viewer': {},
         './day-navigation': { DayNavigation: () => null },
         './diet-fields': {},
         './kitchen-request': {},
+        'lucide-react': { ChevronRight: () => null },
         './shared': {
+            ...shared,
             kitchen: () => '/kitchen', Feedback: () => null,
             KitchenScreen: ({ children }) => React.createElement('main', null, children),
         },
-    });
+    };
+    const { default: Menu } = load('kitchen/menu', dependencies);
+    const { default: Day } = load('kitchen/day', dependencies);
     const date = '2027-07-20';
     const make = (name, group, fixed = null) => Object.freeze({
         name, id: name, group, fixed, portions: fixed ?? null, recipeVersion: 1, baseServings: 4,
@@ -100,12 +108,39 @@ test('Proviand keeps the count order and colour for each dish across menu layout
                 assert.equal(palette.length, 2);
                 for (const colour of palette) assert.ok(cards[i].classList.contains(colour), names[i] + ' ' + colour);
             }
-            assert.match(cards[5].textContent, /Vaste porties/);
+            assert.deepEqual(cards.map((el) => el.textContent), names);
+            if (!print) {
+                assert.match(cards[1].querySelector('button').getAttribute('aria-label'), /Groen B.*Vegi/);
+                assert.match(cards[5].querySelector('button').getAttribute('aria-label'), /Vaste porties/);
+            }
             assert.ok(!cards[5].classList.contains('bg-sky-100'));
         }
     }
+    const colours = ['amber', 'emerald', 'violet', 'sky'];
+    const assertCounts = (root) => {
+        const row = root.querySelector('[aria-label^="Eetgroepen"]');
+        assert.ok(row);
+        const cells = [...row.children];
+        assert.deepEqual(cells.map((cell) => cell.querySelector('strong').textContent), ['10', '4', '—', '14']);
+        for (const [i, colour] of colours.entries()) {
+            assert.ok(cells[i].classList.contains('bg-' + colour + '-100'));
+            assert.ok(cells[i].classList.contains('dark:bg-' + colour + '-950'));
+        }
+    };
+    const day = new JSDOM(renderToStaticMarkup(React.createElement(Day, {
+        organisation: { id: 'group' }, project: { id: 'summer', name: 'Test' },
+        rows: [], times: { lunch: 'Lunch' }, days: [{ date, totals: { lunch: 14 }, groups: { lunch: moment.groups } }],
+    }))).window.document;
+    assertCounts(day);
+    assert.equal(day.querySelectorAll('td button[aria-haspopup="dialog"]').length, 4);
     for (const print of [true, false]) {
         const sheet = screen('meal', print);
+        assertCounts(sheet);
+        const headers = [...sheet.querySelectorAll('article header')];
+        for (const [i, column] of [0, 1, 1, 2, 3].entries()) {
+            assert.ok(headers[i].classList.contains('bg-' + colours[column] + '-100'));
+        }
+        assert.match(headers[5].textContent, /0 porties.*Vaste porties.*v1/);
         assert.deepEqual([...sheet.querySelectorAll('article h3')].map((h) => h.textContent), names);
     }
 });

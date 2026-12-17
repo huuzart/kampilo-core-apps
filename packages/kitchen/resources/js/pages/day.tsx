@@ -15,7 +15,9 @@ import {
     Feedback,
     kitchen,
     KitchenScreen,
+    MealCounts,
     MealPortionsDialog,
+    type MealGroup,
     type MealBreakdown,
     type Organisation,
 } from './shared';
@@ -33,6 +35,7 @@ type CountChange = { time: string; total: number | null; version: number };
 type CalendarDay = {
     date: string;
     totals: Record<string, number | null>;
+    groups: Record<string, Record<MealGroup, number | null>>;
 };
 type Props = {
     organisation: Organisation;
@@ -269,7 +272,7 @@ export default function Day(props: Props) {
         <KitchenScreen
             organisation={organisation}
             title="Eters"
-            description="Klik op een aantal voor de verdeling per eetmoment. Open de kampdag om de aantallen te wijzigen."
+            description="Klik op een eetgroep voor de details of op Totaal voor alle eters. Open de kampdag om de aantallen te wijzigen."
             wide
         >
             {blocked ? (
@@ -316,13 +319,13 @@ export default function Day(props: Props) {
                         </p>
                     ) : (
                         <div className="min-w-0 overflow-x-auto rounded-lg border bg-background">
-                            <table className="w-full min-w-xl border-collapse text-sm">
+                            <table className="block w-full border-collapse text-sm md:table md:min-w-[66rem] md:table-fixed">
                                 <caption className="sr-only">
-                                    Totaal aantal eters per kampdag en eetmoment
+                                    Aantal eters per kampdag, eetmoment en eetgroep
                                 </caption>
-                                <thead className="bg-muted text-left">
+                                <thead className="hidden bg-muted text-left md:table-header-group">
                                     <tr>
-                                        <th scope="col" className="px-4 py-3">
+                                        <th scope="col" className="sticky left-0 z-10 w-28 bg-muted px-3 py-3">
                                             Kampdag
                                         </th>
                                         {Object.entries(times).map(
@@ -338,15 +341,15 @@ export default function Day(props: Props) {
                                         )}
                                     </tr>
                                 </thead>
-                                <tbody>
+                                <tbody className="block md:table-row-group">
                                     {days.map((day) => (
                                         <tr
                                             key={day.date}
-                                            className="border-t hover:bg-muted/40"
+                                            className="grid gap-2 border-t p-3 hover:bg-muted/40 sm:grid-cols-2 md:table-row md:p-0"
                                         >
                                             <th
                                                 scope="row"
-                                                className="text-left whitespace-nowrap"
+                                                className="col-span-full bg-background text-left whitespace-nowrap md:sticky md:left-0 md:z-10"
                                                 ref={(element) => {
                                                     dayCells.current[day.date] =
                                                         element;
@@ -362,7 +365,7 @@ export default function Day(props: Props) {
                                                         })
                                                     }
                                                     preserveScroll
-                                                    className="flex items-center gap-2 px-4 py-3 font-semibold text-primary hover:underline"
+                                                    className="flex items-center gap-1 py-3 font-semibold text-primary hover:underline md:px-2"
                                                     aria-haspopup="dialog"
                                                 >
                                                     {dayLabel.format(
@@ -377,17 +380,17 @@ export default function Day(props: Props) {
                                             {Object.entries(times).map(([time, label]) => (
                                                 <td
                                                     key={time}
-                                                    className="px-3 py-3 text-center tabular-nums"
+                                                    className="min-w-0 text-center md:px-1 md:py-2"
                                                 >
-                                                    <button
-                                                        type="button"
-                                                        className="min-h-8 min-w-8 rounded px-2 font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2"
-                                                        aria-haspopup="dialog"
-                                                        aria-label={`${label} · ${dayLabel.format(new Date(day.date))} · ${day.totals[time] ?? 'onbekend'} eters`}
-                                                        onClick={() => setBreakdown({ date: day.date, time, scope: 'all' })}
-                                                    >
-                                                        {day.totals[time] ?? '—'}
-                                                    </button>
+                                                    <span className="mb-1 block text-left font-medium md:hidden">
+                                                        {label}
+                                                    </span>
+                                                    <MealCounts
+                                                        label={dayLabel.format(new Date(day.date)) + ' · ' + label}
+                                                        groups={day.groups[time]}
+                                                        total={day.totals[time]}
+                                                        onSelect={(scope) => setBreakdown({ date: day.date, time, scope })}
+                                                    />
                                                 </td>
                                             ))}
                                         </tr>

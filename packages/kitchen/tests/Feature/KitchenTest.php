@@ -798,7 +798,8 @@ final class KitchenTest extends TestCase
         $this->actingAs($this->admin)->get($web)->assertInertia(fn (Assert $page) => $page->component('kitchen/day')
             ->where('date', null)->has('days', 3)->where('days.0.date', '2027-07-12')->where('days.1.date', $date)
             ->where('days.0.totals.dinner', 0)->where('days.1.totals.breakfast', 12)->where('days.1.totals.dinner', 26)
-            ->where('days.1.totals.lunch', 0)
+            ->where('days.1.totals.lunch', 0)->has('days.1.groups', 6)
+            ->where('days.1.groups.lunch.ordinary', 0)->where('days.1.groups.lunch.vegi', 0)->where('days.1.groups.lunch.needs', 0)
             ->where('days.2.totals.dinner', 0)->where('canCount', true)->missing('canConvert')->missing('people'));
         $this->get($web.'?date='.$date)->assertInertia(fn (Assert $page) => $page->component('kitchen/day')
             ->where('date', $date)->has('rows', 6)->where('rows.4.counts.total', 26));
@@ -1250,6 +1251,11 @@ final class KitchenTest extends TestCase
         $this->getJson($web.'/day/meal?date='.$date.'&time=lunch&scope=needs')->assertOk()
             ->assertJsonPath('people.needs.0', 'Mila Voorbeeldkind');
 
+        $this->actingAs($this->viewer)->get($web.'/day')->assertInertia(fn (Assert $page) => $page->component('kitchen/day')
+            ->where('days.0.totals.breakfast', 20)->where('days.0.groups.breakfast.ordinary', 19)
+            ->where('days.0.groups.breakfast.vegi', 1)->where('days.0.groups.breakfast.needs', 0)
+            ->where('days.0.groups.lunch.needs', 1)->has('days.0.groups.lunch', 3)
+            ->missing('people')->missing('days.0.people'));
         $this->actingAs($this->viewer)->getJson($breakfast.'all')->assertOk()
             ->assertJsonPath('counts.total', 20)->assertJsonPath('people', null)
             ->assertDontSee('Robin Voorbeeldkind')->assertDontSee('Mila Voorbeeldkind');

@@ -15,18 +15,21 @@ import { DayNavigation } from './day-navigation';
 import { selectClass } from './diet-fields';
 import { kitchenRequest, KitchenRequestError } from './kitchen-request';
 import {
+    countColumns,
     Feedback,
     kitchen,
     KitchenScreen,
+    MealCounts,
     MealPortions,
     MealPortionsDialog,
     type MealBreakdown,
+    type MealGroup,
     type MealMoment,
     type Organisation,
 } from './shared';
 
 type View = 'full' | 'today' | 'meal';
-type Group = 'ordinary' | 'vegi' | 'needs';
+type Group = MealGroup;
 type Course = 'starter' | 'main' | 'dessert' | 'other';
 type Moment = MealMoment;
 type Choice = {
@@ -101,40 +104,10 @@ type Props = {
     choices: Choice[];
 };
 
-const countColumns = [
-    {
-        key: 'ordinary',
-        label: 'Vlees',
-        short: 'Vlees',
-        hint: 'Gewone maaltijd zonder vegi-keuze, allergie of intolerantie.',
-        tone: 'bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-100',
-    },
-    {
-        key: 'vegi',
-        label: 'Vegi',
-        short: 'Vegi',
-        hint: 'Vegetarisch of veganistisch, zonder allergie of intolerantie.',
-        tone: 'bg-emerald-100 text-emerald-950 dark:bg-emerald-950 dark:text-emerald-100',
-    },
-    {
-        key: 'needs',
-        label: 'Intolerantie',
-        short: 'Intol.',
-        hint: 'Eters met een allergie of intolerantie, ook als zij vegi eten.',
-        tone: 'bg-violet-100 text-violet-950 dark:bg-violet-950 dark:text-violet-100',
-    },
-    {
-        key: 'total',
-        label: 'Totaal',
-        short: 'Totaal',
-        hint: 'Alle aanwezige eters, ook met een nog onbekende keuze.',
-        tone: 'bg-sky-100 text-sky-950 dark:bg-sky-950 dark:text-sky-100',
-    },
-] as const;
 const fixedColumn = {
     key: 'fixed',
     label: 'Vaste porties',
-    tone: 'bg-muted text-foreground',
+    tone: 'bg-muted text-foreground print:bg-gray-100! print:text-black!',
 } as const;
 const dishColumns = [...countColumns, fixedColumn];
 
@@ -195,7 +168,7 @@ function dateLabel(date: string): string {
 function DishSheet({ dish, onOpen, showTitle = true }: { dish: Dish; onOpen?: () => void; showTitle?: boolean }) {
     return (
         <article className="grid gap-3 rounded-lg border p-4 print:break-inside-avoid print:border-0 print:px-0">
-            <header>
+            <header className={'rounded-md px-3 py-2 print:[print-color-adjust:exact] ' + dishColumn(dish).tone}>
                 {showTitle && <h3 className="text-lg font-semibold">
                     {onOpen ? (
                         <button type="button" className="text-left hover:underline" aria-haspopup="dialog" onClick={onOpen}>
@@ -273,53 +246,12 @@ function MenuCell({
             <span className="font-semibold md:hidden print:hidden">
                 {label}
             </span>
-            <div
-                className="grid grid-cols-4 gap-1"
-                role="group"
-                aria-label={'Eetgroepen · ' + dateLabel(date) + ' · ' + label}
-            >
-                {countColumns.map(
-                    ({ key, label: group, short, hint, tone }) => {
-                        const count =
-                            key === 'total' ? cell.total : cell.groups[key];
-                        const classes =
-                            'grid min-w-0 justify-items-center gap-0.5 rounded px-0.5 py-1 text-[0.625rem] leading-tight print:bg-transparent print:p-0 print:text-black ' +
-                            tone;
-                        const name = group + ': ' + (count ?? 'onbekend');
-                        const content = (
-                            <>
-                                <span>{short}</span>
-                                <strong className="text-xs tabular-nums">
-                                    {count ?? '—'}
-                                </strong>
-                            </>
-                        );
-                        return actions ? (
-                            <button
-                                key={key}
-                                type="button"
-                                className={classes + ' hover:underline focus-visible:outline-2'}
-                                title={hint}
-                                aria-label={name}
-                                aria-haspopup="dialog"
-                                onClick={() => actions.people({ ...moment, scope: key === 'total' ? 'all' : key })}
-                            >
-                                {content}
-                            </button>
-                        ) : (
-                            <div
-                                key={key}
-                                className={classes}
-                                title={hint}
-                                role="group"
-                                aria-label={name}
-                            >
-                                {content}
-                            </div>
-                        );
-                    },
-                )}
-            </div>
+            <MealCounts
+                label={dateLabel(date) + ' · ' + label}
+                groups={cell.groups}
+                total={cell.total}
+                onSelect={actions ? (scope) => actions.people({ ...moment, scope }) : undefined}
+            />
             {cell.dishes.length === 0 && (
                 <span className="text-sm text-muted-foreground">—</span>
             )}
@@ -327,32 +259,23 @@ function MenuCell({
                 <div
                     key={dish.id}
                     className={
-                        'rounded-md border p-2 text-sm print:border-0 print:bg-transparent print:p-0 print:text-black ' +
+                        'rounded-md text-sm print:[print-color-adjust:exact] ' +
                         dishColumn(dish).tone
                     }
                 >
                     {actions ? (
                         <button
                             type="button"
-                            className="w-full cursor-pointer text-left hover:underline"
+                            className="min-h-10 w-full cursor-pointer rounded-md p-2 text-left hover:underline focus-visible:outline-2"
+                            aria-label={dish.name + ' · ' + groupLabel(dish)}
+                            aria-haspopup="dialog"
                             onClick={() => actions.open(moment, dish)}
                         >
                             <strong className="break-words">{dish.name}</strong>
-                            <span className="block">
-                                {dish.portions ?? 'Onbekend'} porties
-                            </span>
                         </button>
                     ) : (
-                        <>
-                            <strong>{dish.name}</strong>
-                            <span className="block">
-                                {dish.portions ?? 'Onbekend'} porties
-                            </span>
-                        </>
+                        <strong className="block break-words p-2 print:p-1">{dish.name}</strong>
                     )}
-                    <span className="block text-xs">
-                        {groupLabel(dish)} · v{dish.recipeVersion}
-                    </span>
                 </div>
             ))}
             {actions?.add && (
@@ -706,11 +629,7 @@ function KitchenMenu(props: Props) {
                                     ? dateLabel(date) +
                                       ' · ' +
                                       (times[time] ??
-                                          'Tussendoortje voormiddag') +
-                                      ' · ' +
-                                      (sheet.total === null
-                                          ? 'Totaal onbekend'
-                                          : sheet.total + ' eters')
+                                          'Tussendoortje voormiddag')
                                     : project.startsOn +
                                       ' t/m ' +
                                       project.endsOn}
@@ -898,6 +817,15 @@ function KitchenMenu(props: Props) {
                                     </Button>
                                 </div>
                             )}
+                            <MealCounts
+                                large
+                                label={dateLabel(date) + ' · ' + (times[time] ?? 'Tussendoortje voormiddag')}
+                                groups={sheet.groups}
+                                total={sheet.total}
+                                onSelect={!print && currentMeal
+                                    ? (scope) => showBreakdown({ ...currentMeal, scope })
+                                    : undefined}
+                            />
                             {sheet.dishes.length === 0 && (
                                 <p>Nog geen gerecht gepland.</p>
                             )}

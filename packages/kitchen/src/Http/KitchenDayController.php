@@ -104,7 +104,7 @@ final class KitchenDayController
         ])->toResponse($request);
     }
 
-    /** @return list<array{date:string,totals:array<string,?int>}> */
+    /** @return list<array{date:string,totals:array<string,?int>,groups:array<string,array{ordinary:?int,vegi:?int,needs:?int}>}> */
     private function calendar(ExecutionContext $context, ProjectRef $project, string $first, string $last): array
     {
         return DB::transaction(function () use ($context, $project, $first, $last): array {
@@ -122,11 +122,13 @@ final class KitchenDayController
             $result = [];
             foreach ($days as $date) {
                 $totals = [];
+                $groups = [];
                 foreach (array_keys(Meal::TIMES) as $time) {
                     $meal = $counts[$date.':'.$time];
                     $totals[$time] = $meal['total'];
+                    $groups[$time] = ['ordinary' => $meal['ordinary'], 'vegi' => $meal['vegi'], 'needs' => $meal['needs']];
                 }
-                $result[] = ['date' => $date, 'totals' => $totals];
+                $result[] = ['date' => $date, 'totals' => $totals, 'groups' => $groups];
             }
 
             return $result;
