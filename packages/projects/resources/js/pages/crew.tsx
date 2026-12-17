@@ -697,7 +697,7 @@ function AddPeople({ props, close }: { props: Props; close: (added?: number, ski
             </Button>
           )}
           {props.contactUrl && (
-            <a className="text-sm underline" href={props.contactUrl} target="_blank" rel="noreferrer">
+            <a className="text-sm underline" href={props.contactUrl} data-keep-trail="" target="_blank" rel="noreferrer">
               Nieuw contact in Connect
             </a>
           )}

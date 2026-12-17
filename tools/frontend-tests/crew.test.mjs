@@ -277,10 +277,11 @@ async function withCrewDialog(run) {
   };
   try {
     await React.act(async () => root.render(React.createElement(page, {
-      organisation: { id: "test" }, project: { name: "Proef" }, path: "/crew", filters: {}, items: [],
+      organisation: { id: "test" }, project: { name: "Proef" }, path: "/crew", filters: {}, items: [], contactUrl: "/organisations/test/contacts",
       apps: [], total: 0, canLookup: true, canAdd: true, returnName: "Kompas", returnHref: "/",
     })));
     await click("Personen toevoegen");
+    assert.ok(document.querySelector('a[data-keep-trail][target="_blank"][href="/organisations/test/contacts"]'));
     await mode("file");
     await run({ document, click, mode, choose, canConfirm, delay, calls });
   } finally {

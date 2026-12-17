@@ -140,6 +140,7 @@ final class Workspace implements ProjectWorkspace
 
         return [
             'name' => $app->name, 'links' => $links, 'configuration' => $configuration, 'reports' => $groups['reports'],
+            'projectHome' => $destinations === [] || $home === $index ? null : $home,
             ...($app->menuGroups === [] ? [] : ['sections' => $sections]),
             ...$this->selection($context, $project, $switches, $index),
         ];
@@ -163,6 +164,7 @@ final class Workspace implements ProjectWorkspace
 
         return [
             'name' => 'Kompas',
+            'projectHome' => $project === null ? null : route('projects.show', $parameters + ['project' => $project->id], false),
             'links' => [$this->link('Projectoverzicht', $index, $route === 'projects.index' && ! $archive),
                 $this->link('Archief', route('projects.index', $parameters + ['view' => 'archive'], false), $route === 'projects.index' && $archive),
                 ...($project !== null && $this->crew->permits(fn () => $this->crew->open($context, $project->id, CrewAccess::KOMPAS))
