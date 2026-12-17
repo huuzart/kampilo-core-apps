@@ -566,6 +566,13 @@ function AddPeople({ props, close }: { props: Props; close: (added?: number, ski
         .map((person) => ({ contactId: person.id, name: person.name })),
     ]);
   };
+  const remove = (index: number) => {
+    invalidate();
+    setSelected((old) => old.filter((_, position) => position !== index));
+  };
+  const peopleShown = mode === "people" || (mode === "previous" && !!previousId);
+  const visibleIds = new Set(peopleShown ? results.map((person) => person.id) : []);
+  const outside = selected.filter((item) => !item.contactId || !visibleIds.has(item.contactId)).length;
   const blocked = busy || saving || !!pendingFile || fileError || selected.length < 1 || selected.length > 500;
   const check = (event: FormEvent) => {
     event.preventDefault();
@@ -698,8 +705,10 @@ function AddPeople({ props, close }: { props: Props; close: (added?: number, ski
           {lookedUp && results.length === 0 && <p className="text-sm">Geen resultaten.</p>}
           {results.length > 0 && (
             <ul className="max-h-44 divide-y overflow-y-auto rounded-md border">
-              {results.map((person) => (
-                <li key={person.id} className="flex items-center justify-between gap-2 p-2 text-sm">
+              {results.map((person) => {
+                const index = peopleShown ? selected.findIndex((entry) => entry.contactId === person.id) : -1;
+                return (
+                <li key={person.id} className={"flex items-center justify-between gap-2 p-2 text-sm" + (index >= 0 ? " bg-muted" : "")}>
                   <span className="min-w-0 break-words">
                     {person.name}
                     {mode !== "groups" && (
@@ -709,9 +718,12 @@ function AddPeople({ props, close }: { props: Props; close: (added?: number, ski
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={busy}
+                    disabled={busy || saving}
+                    aria-pressed={peopleShown ? index >= 0 : undefined}
+                    aria-label={peopleShown ? (index >= 0 ? "Deselecteren " : "Selecteren ") + person.name : undefined}
                     onClick={() => {
-                      if (mode === "groups")
+                      if (index >= 0) remove(index);
+                      else if (mode === "groups")
                         void run(
                           () => crewRequest<{ items: Person[] }>(
                             props.path + "/candidates?group=" + encodeURIComponent(person.id),
@@ -724,10 +736,11 @@ function AddPeople({ props, close }: { props: Props; close: (added?: number, ski
                       } else add([person]);
                     }}
                   >
-                    {mode === "groups" ? "Groep selecteren" : "Selecteren"}
+                    {index >= 0 ? "Geselecteerd ✓ · Deselecteren" : mode === "groups" ? "Groep selecteren" : "Selecteren"}
                   </Button>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
           {(next || nextPage) && (
@@ -806,8 +819,31 @@ function AddPeople({ props, close }: { props: Props; close: (added?: number, ski
               >
                 Selectie wissen
               </Button>
-              <span className="self-center text-sm">{selected.length} geselecteerd</span>
+              <span className="self-center text-sm" role="status">
+                {selected.length} geselecteerd{peopleShown && lookedUp && outside > 0 ? " · " + outside + " buiten deze pagina" : ""}
+              </span>
             </div>
+            {selected.length > 0 && (
+              <details className="text-sm">
+                <summary className="cursor-pointer">Selectie bekijken en aanpassen</summary>
+                <ol className="max-h-44 divide-y overflow-y-auto">
+                  {selected.map((entry, index) => (
+                    <li key={entry.line === undefined ? entry.contactId : "line-" + entry.line}
+                      className="flex items-center justify-between gap-2 p-2">
+                      <span className="min-w-0 break-words">
+                        {entry.line !== undefined && "Regel " + entry.line + " · "}
+                        {entry.name || entry.contactId}
+                      </span>
+                      <Button type="button" size="sm" variant="outline" disabled={busy || saving}
+                        aria-label={"Uit selectie halen " + (entry.name || entry.contactId)}
+                        onClick={() => remove(index)}>
+                        Uit selectie halen
+                      </Button>
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            )}
           </form>
           {preview && (
             <section className="grid gap-2" aria-label="Voorbeeldcontrole">
@@ -846,10 +882,7 @@ function AddPeople({ props, close }: { props: Props; close: (added?: number, ski
                       </>
                     )}
                     {(row.status === "invalid" || row.status === "conflict") && (
-                      <Button type="button" size="sm" variant="ghost" onClick={() => {
-                        invalidate();
-                        setSelected((old) => old.filter((_, index) => index !== row.row - 1));
-                      }}>Regel weglaten</Button>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => remove(row.row - 1)}>Regel weglaten</Button>
                     )}
                     {row.matches.length > 0 && (
                       <label className="grid gap-1">

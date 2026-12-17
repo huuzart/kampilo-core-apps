@@ -239,7 +239,8 @@ async function withCrewDialog(run) {
   const request = async (url, method, data) => {
     calls.push({ url, data });
     if (url.endsWith("/participants")) return { added: data.contacts.length };
-    if (url.includes("/candidates")) return { items: [{ id: "M", name: "Manueel" }], next: null };
+    if (url.includes("/candidates") && url.includes("page=2")) return { items: [{ id: "N", name: "Noa" }], next: null };
+    if (url.includes("/candidates")) return { items: [{ id: "M", name: "Manueel" }], next: null, nextPage: 2 };
     const result = { rows: data.rows.map((r, i) => ({
       row: i + 1, name: r.contactId === "F" ? "Finn" : r.name ?? "Vera Voorbeeld", contactId: r.contactId, matches: [],
       status: r.contactId === "F" && r.name !== "Finn" ? "conflict" : "new", sourceName: r.name,
@@ -426,5 +427,26 @@ test("Connect opens directly and Crew rechecks the returned ID before extending 
     await click("Voorbeeld controleren");
     assert.ok(canConfirm());
     assert.deepEqual(Array.from(calls.at(-1).data.rows, row => row.contactId), ["M", id]);
+  });
+});
+
+test("Crew can deselect on this page and remove a single earlier choice without stale confirmation", async () => {
+  await withCrewDialog(async ({ document, click, mode, canConfirm, calls }) => {
+    await mode("people");
+    await click("Zoeken");
+    await click("Selecteren");
+    assert.ok(document.querySelector('button[aria-pressed="true"]'));
+    await click("Geselecteerd ✓ · Deselecteren");
+    assert.match(document.body.textContent, /0 geselecteerd/);
+    await click("Selecteren");
+    await click("Volgende resultaten");
+    await click("Selecteren");
+    assert.match(document.body.textContent, /2 geselecteerd · 1 buiten deze pagina/);
+    await click("Voorbeeld controleren");
+    assert.ok(canConfirm());
+    await click("Uit selectie halen");
+    assert.equal(canConfirm(), false);
+    await click("Voorbeeld controleren");
+    assert.deepEqual(Array.from(calls.at(-1).data.rows, row => row.contactId), ["N"]);
   });
 });
