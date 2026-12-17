@@ -238,6 +238,7 @@ async function withCrewDialog(run, period = false) {
   let delayed;
   const request = async (url, method, data) => {
     calls.push({ url, data });
+    if (url.endsWith("/contact-catalog")) return { id: "11b6afc2-9fd9-45cb-8b5a-1b330b60f1ac" };
     if (url.endsWith("/archive") || url.endsWith("/period")) return;
     if (url.endsWith("/participants")) return { added: data.contacts.length };
     if (url.includes("/candidates") && url.includes("page=2")) return { items: [{ id: "N", name: "Noa" }], next: null };
@@ -249,12 +250,6 @@ async function withCrewDialog(run, period = false) {
     })) };
     if (delayed) await delayed;
     return result;
-  };
-  let channel;
-  window.BroadcastChannel = class {
-    constructor(name) { this.name = name; channel = this; }
-    close() {}
-    postMessage(data) { this.sent = data; }
   };
   const page = load("crew.tsx", { window, document, URLSearchParams }, {
     "./crew-import": files,
@@ -294,7 +289,7 @@ async function withCrewDialog(run, period = false) {
   };
   try {
     await React.act(async () => root.render(React.createElement(page, {
-      organisation: { id: "test" }, project: { name: "Proef" }, path: "/crew", filters: {}, items: [], contactUrl: "/organisations/test/contacts",
+      organisation: { id: "test" }, project: { name: "Proef" }, path: "/crew", filters: {}, items: [], contactUrl: "/organisations/test/contact-catalog",
       apps: [], total: 0, canProject: true, canLookup: true, canAdd: true, returnName: "Kompas", returnHref: "/",
       ...(period ? {
         project: { name: "Proef", startsOn: "2027-07-17", endsOn: "2027-07-30" },
@@ -306,12 +301,13 @@ async function withCrewDialog(run, period = false) {
       return await run({ document, click, calls });
     }
     await click("Personen toevoegen");
-    assert.ok(document.querySelector('a[data-keep-trail][target="_blank"][href^="/organisations/test/contacts#new-person="]'));
+    assert.ok(button("Nieuw contact in Connect"));
+    assert.equal(document.querySelector('section a[target="_blank"]'), null);
     await mode("file");
     const escape = () => React.act(async () => {
       document.querySelector("section select").dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
-    await run({ document, click, mode, choose, canConfirm, delay, calls, escape, channel: () => channel });
+    await run({ document, click, mode, choose, canConfirm, delay, calls, escape });
   } finally {
     await React.act(async () => root.unmount());
     [globalThis.window, globalThis.document, globalThis.IS_REACT_ACT_ENVIRONMENT] = old;
@@ -422,28 +418,31 @@ test("Crew reads the same seven nonblank mixed rows from both formats and a hund
   assert.equal(new Set(complete.map(r => r.contactId)).size, 100);
 });
 
-test("Connect opens directly and Crew rechecks the returned ID before extending the manual selection", async () => {
-  await withCrewDialog(async ({ document, click, mode, canConfirm, calls, channel }) => {
+test("Crew creates a person in place, keeps earlier choices and rechecks the ID before confirmation", async () => {
+  await withCrewDialog(async ({ document, click, mode, canConfirm, calls }) => {
     await mode("people");
     await click("Zoeken");
     await click("Selecteren");
     await click("Voorbeeld controleren");
     assert.ok(canConfirm());
-    const link = document.querySelector("a[data-keep-trail]");
-    const token = link.hash.split("=")[1];
-    assert.equal(channel().name, "kampilo.contact." + token);
-    const id = "11b6afc2-9fd9-45cb-8b5a-1b330b60f1ac";
-    const receive = (organisation) => React.act(async () => {
-      await channel().onmessage({ data: { id, organisation, name: "Niet vertrouwen" } });
-    });
     const before = calls.length;
-    await receive("elsewhere");
+    await click("Nieuw contact in Connect");
+    await click("Terug naar selectie");
     assert.equal(calls.length, before);
-    await receive("test");
+    assert.match(document.body.textContent, /1 geselecteerd/);
+    await click("Nieuw contact in Connect");
+    document.querySelector('input[name="firstName"]').value = "Vera";
+    document.querySelector('input[name="lastName"]').value = "Voorbeeld";
+    await click("Opslaan en selecteren");
+    assert.equal(calls.at(-2).url, "/organisations/test/contact-catalog");
+    assert.equal(calls.at(-2).data.firstName, "Vera");
+    assert.equal(calls.at(-2).data.kind, "person");
+    assert.ok(calls.at(-2).data.idempotencyKey);
+    const id = "11b6afc2-9fd9-45cb-8b5a-1b330b60f1ac";
     assert.equal(canConfirm(), false);
     assert.equal(calls.at(-1).data.rows[0].contactId, id);
     assert.match(document.body.textContent, /Vera Voorbeeld staat in de selectie/);
-    assert.doesNotMatch(document.body.textContent, /Niet vertrouwen/);
+    assert.equal(document.querySelector('input[name="firstName"]'), null);
     assert.equal(calls.filter(c => c.url.endsWith("/participants")).length, 0);
     await click("Voorbeeld controleren");
     assert.ok(canConfirm());

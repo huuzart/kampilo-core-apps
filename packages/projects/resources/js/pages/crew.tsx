@@ -8,7 +8,7 @@ import {
   DialogTitle,
 } from "@kampilo/ui/components/dialog";
 import { Input } from "@kampilo/ui/components/input";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { parseCrewImport } from "./crew-import";
 import { crewError, crewRequest } from "./crew-request";
 import { Screen, projectLayout, type ScreenProps } from "./shared";
@@ -528,47 +528,52 @@ function AddPeople({ props, open, close, pause, restoreFocus }: {
       if (current === revision.current) setBusy(false);
     }
   };
-  const [returnToken] = useState(() => window.crypto.randomUUID());
-  const reading = useRef(false);
-  reading.current = busy;
   const [returned, setReturned] = useState("");
-  useEffect(() => {
-    if (!props.contactUrl || !window.BroadcastChannel) return;
-    const channel = new window.BroadcastChannel("kampilo.contact." + returnToken);
-    let active = true;
-    channel.onmessage = async ({ data }) => {
-      if (data?.organisation !== props.organisation.id || typeof data.id !== "string" ||
-          !/^[0-9a-f-]{36}$/i.test(data.id) || submitting.current) return;
-      if (reading.current || fileError || pendingFile || selected.length >= 500) {
-        setError("Contact opgeslagen in Connect. Rond eerst de huidige keuze af en zoek het daarna op.");
-        return;
-      }
-      // Never trust a label or permission from another tab. Resolve through the active project.
-      invalidate();
-      const request = revision.current;
-      setBusy(true);
-      try {
-        const { rows } = await crewRequest<{ rows: Preview[] }>(props.path + "/preview", "POST", {
-          rows: [{ contactId: data.id }], apps,
+  const [creating, setCreating] = useState<string | null>(null);
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const leaveContact = () => {
+    setCreating(null);
+    setSavedId(null);
+    setError("");
+  };
+  const createPerson = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (submitting.current || !creating || !props.contactUrl || selected.length >= 500) return;
+    const data = new window.FormData(event.currentTarget);
+    submitting.current = true;
+    setSaving(true);
+    invalidate();
+    let id = savedId;
+    try {
+      if (!id) {
+        const created = await crewRequest<{ id: string }>(props.contactUrl, "POST", {
+          kind: "person", idempotencyKey: creating,
+          firstName: data.get("firstName"), lastName: data.get("lastName"),
+          email: data.get("email"), phone: data.get("phone"), locale: data.get("locale"),
         });
-        if (!active || request !== revision.current) return;
-        const person = rows[0];
-        if (person?.contactId !== data.id || !person.name || !["new", "existing"].includes(person.status)) {
-          setError("Dit contact is niet beschikbaar. Controleer het in Connect.");
-          return;
-        }
-        setSelected((old) => old.some((row) => row.contactId === person.contactId)
-          ? old : [...old, { contactId: data.id, name: person.name }]);
-        setReturned(person.name + " staat in de selectie. Controleer het voorbeeld om verder te gaan.");
-        channel.postMessage({ accepted: person.contactId, organisation: props.organisation.id });
-      } catch (reason) {
-        if (active && request === revision.current) setError(crewError(reason));
-      } finally {
-        if (active && request === revision.current) setBusy(false);
+        if (!created.id) throw new Error("Controleer of de persoon in Connect is opgeslagen.");
+        id = created.id;
+        setSavedId(id);
       }
-    };
-    return () => { active = false; channel.close(); };
-  }, [returnToken, props.contactUrl, props.path, props.organisation.id, apps, fileError, pendingFile, selected.length]);
+      // Only a project-scoped preview may resolve the new contact for this selection.
+      const { rows } = await crewRequest<{ rows: Preview[] }>(props.path + "/preview", "POST", {
+        rows: [{ contactId: id }], apps,
+      });
+      const person = rows[0];
+      if (person?.contactId !== id || !person.name || !["new", "existing"].includes(person.status)) {
+        throw new Error("Controleer of deze persoon voor dit project beschikbaar is.");
+      }
+      const choice = { contactId: id, name: person.name };
+      setSelected((old) => old.some((row) => row.contactId === choice.contactId) ? old : [...old, choice]);
+      setReturned(person.name + " staat in de selectie. Controleer het voorbeeld om verder te gaan.");
+      leaveContact();
+    } catch (reason) {
+      setError((id ? "Opgeslagen in Connect. Toevoegen aan de selectie is nog niet gelukt. " : "") + crewError(reason));
+    } finally {
+      submitting.current = false;
+      setSaving(false);
+    }
+  };
 
   const chooseFile = (file: File) => {
     invalidate();
@@ -690,6 +695,7 @@ function AddPeople({ props, open, close, pause, restoreFocus }: {
       open={open}
       onOpenChange={(next) => {
         if (next || submitting.current) return;
+        if (creating) return leaveContact();
         revision.current++;
         setBusy(false);
         setPreview(null);
@@ -704,7 +710,7 @@ function AddPeople({ props, open, close, pause, restoreFocus }: {
         }}
       >
         <DialogHeader>
-          <DialogTitle>Personen toevoegen</DialogTitle>
+          <DialogTitle>{creating ? "Nieuw contact in Connect" : "Personen toevoegen"}</DialogTitle>
           <DialogDescription>{props.project.name}</DialogDescription>
         </DialogHeader>
         {error && (
@@ -712,7 +718,29 @@ function AddPeople({ props, open, close, pause, restoreFocus }: {
             {error}
           </p>
         )}
-        <fieldset disabled={saving} className="grid min-w-0 gap-4">
+        {creating && (
+          <form onSubmit={createPerson} className="grid gap-4">
+            <p className="text-sm">Je maakt een persoon in Connect. Je bevestigt de deelname daarna apart in Crew.</p>
+            <fieldset disabled={saving || !!savedId} className="grid gap-3 sm:grid-cols-2">
+              <label className="grid gap-1 text-sm">Voornaam *<Input autoFocus required name="firstName" maxLength={100} /></label>
+              <label className="grid gap-1 text-sm">Achternaam *<Input required name="lastName" maxLength={100} /></label>
+              <label className="grid gap-1 text-sm">E-mailadres<Input type="email" name="email" maxLength={254} /></label>
+              <label className="grid gap-1 text-sm">Telefoonnummer<Input type="tel" name="phone" maxLength={40} /></label>
+              <label className="grid gap-1 text-sm">Taal
+                <select name="locale" defaultValue="nl" className="min-h-10 rounded-md border bg-background px-2">
+                  <option value="nl">Nederlands</option>
+                  <option value="fr">Frans</option>
+                  <option value="en">Engels</option>
+                </select>
+              </label>
+            </fieldset>
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={saving}>{savedId ? "Selectie opnieuw controleren" : "Opslaan en selecteren"}</Button>
+              <Button type="button" disabled={saving} variant="outline" onClick={leaveContact}>Terug naar selectie</Button>
+            </div>
+          </form>
+        )}
+        <fieldset disabled={saving || !!creating} className={creating ? "hidden" : "grid min-w-0 gap-4"}>
           <label className="grid gap-1 text-sm">
             Bron
             <select
@@ -834,9 +862,10 @@ function AddPeople({ props, open, close, pause, restoreFocus }: {
             </Button>
           )}
           {props.contactUrl && (
-            <a className="text-sm underline" href={props.contactUrl + "#new-person=" + returnToken} data-keep-trail="" target="_blank" rel="noreferrer">
+            <Button type="button" variant="outline" disabled={busy || !!pendingFile || fileError || selected.length >= 500}
+              onClick={() => { invalidate(); setCreating(window.crypto.randomUUID()); }}>
               Nieuw contact in Connect
-            </a>
+            </Button>
           )}
           {returned && <p role="status">{returned}</p>}
           {pendingFile && (

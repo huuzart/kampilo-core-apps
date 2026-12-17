@@ -61,7 +61,7 @@ final class CrewController
             'canGroups' => $data['canAdd'] && $this->authorization->allows($context, 'core', 'core.groups.view'),
             'contactUrl' => $data['canAdd'] && $this->authorization->allows($context, 'core', 'core.contacts.create')
                 && $this->authorization->allows($context, 'core', 'core.contacts.view')
-                ? route('contacts.web.index', ['organisation' => $context->organisationId], false) : null,
+                ? route('catalog.web.create', ['organisation' => $context->organisationId], false) : null,
             'appWorkspace' => $app === null ? $this->workspace->recordsMenu($context, $project, 'projects.crew', $project->archived)
                 : $this->workspace->menu($context, $app, $project, 'project-workspace.crew'),
         ])->toResponse($request);
