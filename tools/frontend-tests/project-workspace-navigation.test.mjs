@@ -83,7 +83,7 @@ test('the app toolbar opens anchored menus in a separate layer and keeps the per
         name: 'Proviand', links: [link('Overzicht', '/organisations/example/kitchen')],
         configuration: [link('Rollen & rechten', config)], reports: [link('Aantallen per maaltijd', href, true)],
         sections: [
-            { label: 'Planning', items: [link('Eters', '/day'), link('Menu', '/menu'), link('Crew', '/crew'), link('Recepten', '/recipes?project=summer')] },
+            { label: 'Planning', items: [link('Crew', '/crew'), link('Eters', '/day'), link('Menu', '/menu'), link('Recepten', '/recipes?project=summer')] },
             { label: 'Aankopen', items: [link('Aankooplijst', '/purchases'), link('Standaardaankopen', '/purchases/standards')] },
             { label: 'Rapportages', items: [link('Aantallen per maaltijd', href, true)] },
             { label: 'Onbeschikbaar', items: [] },
@@ -112,7 +112,7 @@ test('the app toolbar opens anchored menus in a separate layer and keeps the per
     await press(openMenu(), 'Escape');
 
     await press(planning, 'ArrowDown');
-    assert.deepEqual([...openMenu().querySelectorAll('a')].map((item) => item.textContent), ['Eters', 'Menu', 'Crew', 'Recepten']);
+    assert.deepEqual([...openMenu().querySelectorAll('a')].map((item) => item.textContent), ['Crew', 'Eters', 'Menu', 'Recepten']);
     await press(openMenu(), 'Escape');
     await press(purchases, 'ArrowDown');
     assert.deepEqual([...openMenu().querySelectorAll('a')].map((item) => item.textContent), ['Aankooplijst', 'Standaardaankopen']);

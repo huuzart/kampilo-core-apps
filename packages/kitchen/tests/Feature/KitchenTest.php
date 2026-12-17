@@ -746,10 +746,11 @@ final class KitchenTest extends TestCase
         $firstWeb = $web.'/projects/'.$this->project.'/purchases';
         $this->actingAs($this->admin)->get($firstWeb.'/standards')->assertInertia(fn (Assert $page) => $page
             ->component('kitchen/purchases')->where('mode', 'standards')->where('project.id', $this->project)
-            ->where('appWorkspace.sections.0.label', 'Planning')->where('appWorkspace.sections.0.items.0.label', 'Eters')
-            ->where('appWorkspace.sections.0.items.1.label', 'Menu')
-            ->has('appWorkspace.links', 1)->where('appWorkspace.sections.0.items.2.label', 'Crew')
-            ->where('appWorkspace.sections.0.items.2.href', $web.'/projects/'.$this->project.'/crew')
+            ->where('appWorkspace.sections.0.label', 'Planning')->has('appWorkspace.links', 1)
+            ->where('appWorkspace.sections.0.items.0.label', 'Crew')
+            ->where('appWorkspace.sections.0.items.0.href', $web.'/projects/'.$this->project.'/crew')
+            ->where('appWorkspace.sections.0.items.1.label', 'Eters')
+            ->where('appWorkspace.sections.0.items.2.label', 'Menu')
             ->where('appWorkspace.sections.0.items.3.href', $recipes)
             ->where('appWorkspace.sections.1.label', 'Aankopen')->where('appWorkspace.sections.1.items.0.href', $firstWeb)
             ->where('appWorkspace.sections.1.items.1.current', true)->where('appWorkspace.sections.2.label', 'Rapportages'));
@@ -821,6 +822,7 @@ final class KitchenTest extends TestCase
         $reader = $this->token($this->viewer, [KitchenAccess::OPEN, KitchenAccess::TOTALS, KitchenAccess::COUNTS]);
         $this->putJson($api.'/counts', ['date' => $date, 'changes' => $changes], $reader)->assertForbidden();
         $this->actingAs($this->viewer)->get($web)->assertInertia(fn (Assert $page) => $page->where('canCount', false)
+            ->has('appWorkspace.sections.0.items', 1)->where('appWorkspace.sections.0.items.0.label', 'Eters')
             ->where('days.1.totals.dinner', 40)->missing('days.1.countOverrides')->missing('people'));
     }
 

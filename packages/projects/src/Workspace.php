@@ -258,8 +258,10 @@ final class Workspace implements ProjectWorkspace
         }
 
         if ($app->crew !== null && $this->allowedProject($context, $app, $project, $app->crew['read']) !== null) {
-            $links[] = $this->link('Crew', $this->crewUrl($context, $project, $app->slug), $currentRoute === 'project-workspace.crew')
+            $crew = $this->link('Crew', $this->crewUrl($context, $project, $app->slug), $currentRoute === 'project-workspace.crew')
                 + ['group' => isset($app->menuGroups['planning']) ? 'planning' : 'work'];
+
+            return $crew['group'] === 'planning' ? [$crew, ...$links] : [...$links, $crew];
         }
 
         return $links;
