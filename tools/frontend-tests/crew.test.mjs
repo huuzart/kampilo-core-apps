@@ -225,7 +225,7 @@ test("Crew keeps physical CSV and sparse Excel lines across blanks and skips emp
   }
 });
 
-async function withCrewDialog(run) {
+async function withCrewDialog(run, period = false) {
   const dom = new JSDOM('<div id="root"></div>', { url: "https://example.test/" });
   const { window } = dom;
   const { document } = window;
@@ -238,7 +238,7 @@ async function withCrewDialog(run) {
   let delayed;
   const request = async (url, method, data) => {
     calls.push({ url, data });
-    if (url.endsWith("/archive")) return;
+    if (url.endsWith("/archive") || url.endsWith("/period")) return;
     if (url.endsWith("/participants")) return { added: data.contacts.length };
     if (url.includes("/candidates") && url.includes("page=2")) return { items: [{ id: "N", name: "Noa" }], next: null };
     if (url.includes("/candidates")) return { items: [{ id: "M", name: "Manueel" }], next: null, nextPage: 2 };
@@ -288,7 +288,15 @@ async function withCrewDialog(run) {
     await React.act(async () => root.render(React.createElement(page, {
       organisation: { id: "test" }, project: { name: "Proef" }, path: "/crew", filters: {}, items: [], contactUrl: "/organisations/test/contacts",
       apps: [], total: 0, canProject: true, canLookup: true, canAdd: true, returnName: "Kompas", returnHref: "/",
+      ...(period ? {
+        project: { name: "Proef", startsOn: "2027-07-17", endsOn: "2027-07-30" },
+        items: [{ id: "p", name: "Ada", version: 3, apps: [], available: true }], total: 1,
+      } : {}),
     })));
+    if (period) {
+      await click("Periode wijzigen");
+      return await run({ document, click, calls });
+    }
     await click("Personen toevoegen");
     assert.ok(document.querySelector('a[data-keep-trail][target="_blank"][href^="/organisations/test/contacts#new-person="]'));
     await mode("file");
@@ -469,4 +477,27 @@ test("Archive requires a separate restoration, keeping the remaining selection f
     assert.deepEqual(Array.from(calls.at(-1).data.rows, row => row.contactId), ["Y"]);
     assert.ok(canConfirm());
   });
+});
+
+test("Period errors focus the relevant field in Dutch and equal dates remain valid", async () => {
+  await withCrewDialog(async ({ document, click, calls }) => {
+    const start = document.querySelector('[name="startsOn"]');
+    const end = document.querySelector('[name="endsOn"]');
+    start.value = "2027-07-25";
+    end.value = "2027-07-20";
+    await click("Bewaren");
+    assert.equal(document.activeElement, end);
+    assert.equal(end.getAttribute("aria-invalid"), "true");
+    assert.match(document.getElementById(end.getAttribute("aria-describedby")).textContent, /op of na de startdatum/);
+    assert.equal(start.value, "2027-07-25");
+    start.value = "2027-07-16";
+    await click("Bewaren");
+    assert.equal(document.activeElement, start);
+    assert.match(document.getElementById(start.getAttribute("aria-describedby")).textContent, /vóór de start/);
+    assert.equal(calls.length, 0);
+    start.value = end.value;
+    await click("Bewaren");
+    assert.equal(calls.at(-1).url, "/crew/participants/p/period");
+    assert.equal(calls.at(-1).data.startsOn, calls.at(-1).data.endsOn);
+  }, true);
 });

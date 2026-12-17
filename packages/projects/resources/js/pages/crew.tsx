@@ -99,6 +99,7 @@ function CrewPage(props: Props) {
   const [notice, setNotice] = useState("");
   const [dialog, setDialog] = useState(false);
   const [period, setPeriod] = useState<Participant | null>(null);
+  const [periodError, setPeriodError] = useState<{ field: "startsOn" | "endsOn"; message: string } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const app = apps.find((entry) => entry.id === activeApp);
@@ -357,7 +358,7 @@ function CrewPage(props: Props) {
                   </label>
                 )}
                 {props.canProject && !person.archived && (
-                  <Button variant="ghost" size="sm" onClick={() => setPeriod(person)}>
+                  <Button variant="ghost" size="sm" onClick={() => { setPeriodError(null); setError(""); setPeriod(person); }}>
                     Periode wijzigen
                   </Button>
                 )}
@@ -410,24 +411,50 @@ function CrewPage(props: Props) {
             {error && <p role="alert">{error}</p>}
             <form
               className="grid gap-3"
+              noValidate
+              onInput={() => { setPeriodError(null); setError(""); }}
               onSubmit={(event) => {
                 event.preventDefault();
-                const data = new FormData(event.currentTarget);
+                const fields = event.currentTarget.elements;
+                const start = fields.namedItem("startsOn") as HTMLInputElement;
+                const end = fields.namedItem("endsOn") as HTMLInputElement;
+                for (const input of [start, end]) {
+                  const label = input === start ? "begindatum" : "einddatum";
+                  let message = "";
+                  if (input.validity.badInput) message = "Vul een geldige " + label + " in.";
+                  else if (input.validity.rangeUnderflow) message = "De " + label + " mag niet vóór de start van het project liggen.";
+                  else if (input.validity.rangeOverflow) message = "De " + label + " mag niet na het einde van het project liggen.";
+                  else if (input === end && start.value && end.value && end.value < start.value) {
+                    message = "De einddatum moet op of na de startdatum liggen.";
+                  }
+                  if (message) {
+                    setPeriodError({ field: input === start ? "startsOn" : "endsOn", message });
+                    input.focus();
+                    return;
+                  }
+                }
+                setPeriodError(null);
                 void mutate("/participants/" + period.id + "/period", {
                   version: period.version,
-                  startsOn: data.get("startsOn") || null,
-                  endsOn: data.get("endsOn") || null,
+                  startsOn: start.value || null,
+                  endsOn: end.value || null,
                 });
               }}
             >
-              <label className="grid gap-1">
-                Vanaf
-                <Input type="date" name="startsOn" min={project.startsOn ?? undefined} max={project.endsOn ?? undefined} defaultValue={period.startsOn ?? ""} />
-              </label>
-              <label className="grid gap-1">
-                Tot en met
-                <Input type="date" name="endsOn" min={project.startsOn ?? undefined} max={project.endsOn ?? undefined} defaultValue={period.endsOn ?? ""} />
-              </label>
+              {(["startsOn", "endsOn"] as const).map((field) => (
+                <div key={field} className="grid gap-1">
+                  <label htmlFor={"crew-" + field}>{field === "startsOn" ? "Vanaf" : "Tot en met"}</label>
+                  <Input id={"crew-" + field} type="date" name={field}
+                    min={project.startsOn ?? undefined} max={project.endsOn ?? undefined}
+                    defaultValue={period[field] ?? ""}
+                    aria-invalid={periodError?.field === field}
+                    aria-describedby={periodError?.field === field ? "crew-period-error" : undefined}
+                  />
+                  {periodError?.field === field && (
+                    <p id="crew-period-error" className="text-sm text-destructive" role="alert">{periodError.message}</p>
+                  )}
+                </div>
+              ))}
               <Button disabled={busy} type="submit">
                 Bewaren
               </Button>
