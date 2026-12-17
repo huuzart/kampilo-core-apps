@@ -261,7 +261,15 @@ async function withCrewDialog(run, period = false) {
     "./crew-request": { crewRequest: request, crewError: (e) => e.message },
     "@inertiajs/react": { Link: "a", router: { reload() {} } },
     "@kampilo/ui/components/dialog": {
-      Dialog: ({ children }) => React.createElement("section", {}, children), DialogContent: "div", DialogTitle: "h3", DialogHeader: "header", DialogDescription: "p",
+      Dialog: ({ open, onOpenChange, children }) => open ? React.createElement("section", {
+        onKeyDown: (event) => { if (event.key === "Escape") onOpenChange(false); },
+      }, children) : null,
+      DialogContent: ({ children, onCloseAutoFocus }) => {
+        const callback = React.useRef(onCloseAutoFocus);
+        React.useEffect(() => () => callback.current?.({ preventDefault() {} }), []);
+        return React.createElement("div", {}, children);
+      },
+      DialogTitle: "h3", DialogHeader: "header", DialogDescription: "p",
     },
   }).default;
   const button = (text) => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === text);
@@ -300,7 +308,10 @@ async function withCrewDialog(run, period = false) {
     await click("Personen toevoegen");
     assert.ok(document.querySelector('a[data-keep-trail][target="_blank"][href^="/organisations/test/contacts#new-person="]'));
     await mode("file");
-    await run({ document, click, mode, choose, canConfirm, delay, calls, channel: () => channel });
+    const escape = () => React.act(async () => {
+      document.querySelector("section select").dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await run({ document, click, mode, choose, canConfirm, delay, calls, escape, channel: () => channel });
   } finally {
     await React.act(async () => root.unmount());
     [globalThis.window, globalThis.document, globalThis.IS_REACT_ACT_ENVIRONMENT] = old;
@@ -500,4 +511,24 @@ test("Period errors focus the relevant field in Dutch and equal dates remain val
     assert.equal(calls.at(-1).url, "/crew/participants/p/period");
     assert.equal(calls.at(-1).data.startsOn, calls.at(-1).data.endsOn);
   }, true);
+});
+
+test("Escape returns focus, preserves the selection on this screen and forgets the old preview", async () => {
+  await withCrewDialog(async ({ document, click, mode, escape, canConfirm }) => {
+    await mode("people");
+    await click("Zoeken");
+    await click("Selecteren");
+    await click("Voorbeeld controleren");
+    assert.ok(canConfirm());
+    await escape();
+    assert.equal(document.activeElement.textContent.trim(), "Personen toevoegen");
+    assert.match(document.body.textContent, /Selectie bewaard/);
+    await click("Personen toevoegen");
+    assert.match(document.body.textContent, /1 geselecteerd/);
+    assert.equal(canConfirm(), false);
+    await click("Selectie wissen");
+    await escape();
+    await click("Personen toevoegen");
+    assert.match(document.body.textContent, /0 geselecteerd/);
+  });
 });

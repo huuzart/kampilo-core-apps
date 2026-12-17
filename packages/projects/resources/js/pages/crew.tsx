@@ -97,7 +97,9 @@ function CrewPage(props: Props) {
   } = props;
   const [checked, setChecked] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
-  const [dialog, setDialog] = useState(false);
+  const [dialog, setDialog] = useState<"closed" | "open" | "paused">("closed");
+  const addTrigger = useRef<HTMLButtonElement>(null);
+  const periodTrigger = useRef<HTMLButtonElement | null>(null);
   const [period, setPeriod] = useState<Participant | null>(null);
   const [periodError, setPeriodError] = useState<{ field: "startsOn" | "endsOn"; message: string } | null>(null);
   const [error, setError] = useState("");
@@ -177,7 +179,9 @@ function CrewPage(props: Props) {
             {appTotal !== null && app ? " · " + appTotal + " in " + app.name : ""}
           </p>
         </div>
-        {props.canLookup && <Button onClick={() => { setNotice(""); setDialog(true); }}>Personen toevoegen</Button>}
+        {props.canLookup && <Button ref={addTrigger} onClick={() => { setNotice(""); setDialog("open"); }}>
+          Personen toevoegen
+        </Button>}
       </div>
       {notice && <p role="status">{notice}</p>}
       {project.archived && <p>Dit project is gearchiveerd. Je kunt de deelnemers bekijken.</p>}
@@ -358,7 +362,7 @@ function CrewPage(props: Props) {
                   </label>
                 )}
                 {props.canProject && !person.archived && (
-                  <Button variant="ghost" size="sm" onClick={() => { setPeriodError(null); setError(""); setPeriod(person); }}>
+                  <Button variant="ghost" size="sm" onClick={(event) => { periodTrigger.current = event.currentTarget; setPeriodError(null); setError(""); setPeriod(person); }}>
                     Periode wijzigen
                   </Button>
                 )}
@@ -392,8 +396,14 @@ function CrewPage(props: Props) {
           </Button>
         </div>
       )}
-      {dialog && <AddPeople key={path} props={props} close={(added, skipped) => {
-        setDialog(false);
+      {dialog !== "closed" && props.canLookup && <AddPeople key={path} props={props} open={dialog === "open"}
+        restoreFocus={() => addTrigger.current?.focus()}
+        pause={() => {
+          setDialog("paused");
+          setNotice("Selectie bewaard op dit scherm. Open Personen toevoegen om verder te gaan.");
+        }}
+        close={(added, skipped) => {
+        setDialog("closed");
         if (added !== undefined) setNotice(added + " toegevoegd · " + skipped + " overgeslagen");
       }} />}
       {period && (
@@ -403,7 +413,10 @@ function CrewPage(props: Props) {
             if (!open) setPeriod(null);
           }}
         >
-          <DialogContent>
+          <DialogContent onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            periodTrigger.current?.focus();
+          }}>
             <DialogHeader>
               <DialogTitle>Periode wijzigen</DialogTitle>
               <DialogDescription>{period.name}</DialogDescription>
@@ -466,7 +479,13 @@ function CrewPage(props: Props) {
   );
 }
 
-function AddPeople({ props, close }: { props: Props; close: (added?: number, skipped?: number) => void }) {
+function AddPeople({ props, open, close, pause, restoreFocus }: {
+  props: Props;
+  open: boolean;
+  close: (added?: number, skipped?: number) => void;
+  pause: () => void;
+  restoreFocus: () => void;
+}) {
   const [mode, setMode] = useState("people");
   const [search, setSearch] = useState("");
   const [results, setResults] = useState<Person[]>([]);
@@ -668,12 +687,22 @@ function AddPeople({ props, close }: { props: Props; close: (added?: number, ski
 
   return (
     <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !submitting.current) { revision.current++; close(); }
+      open={open}
+      onOpenChange={(next) => {
+        if (next || submitting.current) return;
+        revision.current++;
+        setBusy(false);
+        setPreview(null);
+        if (selected.length || pendingFile) pause();
+        else close();
       }}
     >
-      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          restoreFocus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Personen toevoegen</DialogTitle>
           <DialogDescription>{props.project.name}</DialogDescription>
