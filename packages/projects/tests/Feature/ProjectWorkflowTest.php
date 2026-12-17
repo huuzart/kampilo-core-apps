@@ -255,6 +255,16 @@ final class ProjectWorkflowTest extends TestCase
         $this->assertDatabaseHas('project_crew', ['public_id' => $noor, 'version' => 4, 'archived_at' => null, 'starts_on' => '2027-07-20']);
     }
 
+    public function test_crew_links_available_people_in_the_current_organisation_only_with_contact_view_access(): void
+    {
+        [$url] = $this->scheduledCrew();
+        $this->get($url.'/crew')->assertInertia(fn (Assert $page) => $page->missing('items.0.contactHref'));
+        $role = DB::table('membership_roles')->where('organisation_id', $this->organisation->id)->value('role_id');
+        DB::table('role_permissions')->insert(['organisation_id' => $this->organisation->id, 'role_id' => $role, 'permission' => 'core.contacts.view']);
+        $this->get($url.'/crew')->assertInertia(fn (Assert $page) => $page->where('items', fn ($items) => collect($items)->count() === 3
+            && collect($items)->every(fn ($person) => $person['contactHref'] === '/organisations/'.$this->organisation->id.'/contacts/'.$person['contactId'])));
+    }
+
     public function test_crew_day_counts_follow_open_ends_and_preserve_project_total(): void
     {
         [$url] = $this->scheduledCrew();

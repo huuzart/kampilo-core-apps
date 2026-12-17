@@ -111,6 +111,19 @@ test("Crew shows the current project, correct app totals, and the original app r
   );
   assert.doesNotMatch(html, /Uit project halen|Kas/u);
 
+  assert.equal(document.querySelectorAll('a').length, 1);
+  const contactHref = "/organisations/group/contacts/contact";
+  for (const available of [true, false]) {
+    const row = { ...props.items[0], contactHref, available };
+    const screen = renderToStaticMarkup(React.createElement(Crew, { ...props, items: [row] }));
+    const contact = new JSDOM(screen).window.document.querySelector('a[href="' + contactHref + '"]');
+    assert.equal(Boolean(contact), available);
+    if (available) {
+      assert.equal(contact.getAttribute('target'), null);
+      assert.match(contact.textContent, /Mila Voorbeeld.*Connect/u);
+    }
+  }
+
   const empty = renderToStaticMarkup(
     React.createElement(Crew, { ...props, items: [], total: 0, appTotal: 0 }),
   );

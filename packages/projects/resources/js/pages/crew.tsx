@@ -17,6 +17,7 @@ type App = { id: string; name: string; change: boolean };
 type Participant = {
   id: string;
   contactId: string;
+  contactHref?: string;
   name: string;
   version: number;
   apps: string[];
@@ -331,7 +332,11 @@ function CrewPage(props: Props) {
                   />
                 )}
                 <div>
-                  <div className="font-medium">{person.name}</div>
+                  {person.available && person.contactHref ? (
+                    <Link href={person.contactHref} className="font-medium text-primary underline-offset-4 hover:underline focus-visible:underline">
+                      {person.name}<span className="sr-only"> in Connect bekijken</span>
+                    </Link>
+                  ) : <div className="font-medium">{person.name}</div>}
                   {(person.startsOn || person.endsOn) && (
                     <div className="text-sm text-muted-foreground">
                       {person.startsOn ?? "Begin project"} tot {person.endsOn ?? "Einde project"}

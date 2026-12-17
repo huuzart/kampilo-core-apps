@@ -49,6 +49,16 @@ final class CrewController
                 unset($parameters['project']);
             }
         }
+        $canViewContacts = $this->authorization->allows($context, 'core', 'core.contacts.view');
+        if ($canViewContacts) {
+            foreach ($data['items'] as $index => $person) {
+                if ($person['available']) {
+                    $data['items'][$index]['contactHref'] = route('contacts.web.show', [
+                        'organisation' => $context->organisationId, 'resource' => $person['contactId'],
+                    ], false);
+                }
+            }
+        }
         Inertia::encryptHistory();
 
         $response = Inertia::render('projects/crew', $data + [
@@ -60,7 +70,7 @@ final class CrewController
             'canLookup' => $data['canAdd'] && $this->authorization->allows($context, 'core', 'core.contacts.lookup'),
             'canGroups' => $data['canAdd'] && $this->authorization->allows($context, 'core', 'core.groups.view'),
             'contactUrl' => $data['canAdd'] && $this->authorization->allows($context, 'core', 'core.contacts.create')
-                && $this->authorization->allows($context, 'core', 'core.contacts.view')
+                && $canViewContacts
                 ? route('catalog.web.create', ['organisation' => $context->organisationId], false) : null,
             'appWorkspace' => $app === null ? $this->workspace->recordsMenu($context, $project, 'projects.crew', $project->archived)
                 : $this->workspace->menu($context, $app, $project, 'project-workspace.crew'),
