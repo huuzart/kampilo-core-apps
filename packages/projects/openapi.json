@@ -423,7 +423,8 @@
                               "existing",
                               "duplicate",
                               "invalid",
-                              "conflict"
+                              "conflict",
+                              "archived"
                             ]
                           },
                           "matches": {
@@ -449,6 +450,35 @@
                           "sourceName": {
                             "type": "string",
                             "description": "Ingevoerde naam vóór de vergelijking met Connect"
+                          },
+                          "archive": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "version": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "startsOn": {
+                                "type": "string",
+                                "format": "date",
+                                "nullable": true
+                              },
+                              "endsOn": {
+                                "type": "string",
+                                "format": "date",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "version",
+                              "startsOn",
+                              "endsOn"
+                            ]
                           }
                         }
                       }
@@ -1269,7 +1299,8 @@
                               "existing",
                               "duplicate",
                               "invalid",
-                              "conflict"
+                              "conflict",
+                              "archived"
                             ]
                           },
                           "matches": {
@@ -1295,6 +1326,35 @@
                           "sourceName": {
                             "type": "string",
                             "description": "Ingevoerde naam vóór de vergelijking met Connect"
+                          },
+                          "archive": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "version": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "startsOn": {
+                                "type": "string",
+                                "format": "date",
+                                "nullable": true
+                              },
+                              "endsOn": {
+                                "type": "string",
+                                "format": "date",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "version",
+                              "startsOn",
+                              "endsOn"
+                            ]
                           }
                         }
                       }

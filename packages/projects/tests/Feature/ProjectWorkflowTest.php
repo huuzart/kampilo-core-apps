@@ -222,6 +222,26 @@ final class ProjectWorkflowTest extends TestCase
         $this->patchJson($url, array_replace($input, ['starts_on' => '2027-07-20', 'ends_on' => '2027-07-21', 'version' => 1]))->assertRedirect();
     }
 
+    public function test_preview_distinguishes_archived_from_active_and_restores_the_original_participant(): void
+    {
+        [0 => $url, 1 => $project, 3 => $person] = $this->scheduledCrew();
+        $contact = DB::table('project_crew')->where('public_id', $person)->value('contact_id');
+        $input = ['rows' => [['contactId' => $contact], ['contactId' => $contact]], 'apps' => []];
+        $archive = $url.'/crew/participants/'.$person.'/archive';
+        $this->patchJson($archive, ['archived' => true, 'version' => 2])->assertNoContent();
+        $this->postJson($url.'/crew/preview', $input)->assertOk()
+            ->assertJsonPath('rows.0.status', 'archived')->assertJsonPath('rows.0.archive.id', $person)
+            ->assertJsonPath('rows.0.archive.version', 3)->assertJsonPath('rows.0.archive.startsOn', '2027-07-20')
+            ->assertJsonPath('rows.0.archive.endsOn', '2027-07-20')->assertJsonPath('rows.1.status', 'duplicate')
+            ->assertJsonMissingPath('rows.1.archive');
+        $this->patchJson($archive, ['archived' => false, 'version' => 2])->assertConflict();
+        $this->patchJson($archive, ['archived' => false, 'version' => 3])->assertNoContent();
+        $this->postJson($url.'/crew/preview', $input)->assertOk()
+            ->assertJsonPath('rows.0.status', 'existing')->assertJsonMissingPath('rows.0.archive');
+        $this->assertSame(1, DB::table('project_crew')->where('project_id', $project)->where('contact_id', $contact)
+            ->whereNull('archived_at')->where('starts_on', '2027-07-20')->count());
+    }
+
     public function test_crew_restore_cannot_revive_a_period_outside_the_changed_project(): void
     {
         [$url, $project, $input, $noor] = $this->scheduledCrew();

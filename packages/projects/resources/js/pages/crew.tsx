@@ -42,7 +42,8 @@ type Preview = {
   name: string;
   contactId: string | null;
   matches: Person[];
-  status: "new" | "existing" | "duplicate" | "invalid" | "conflict";
+  archive?: Pick<Participant, "id" | "version" | "startsOn" | "endsOn">;
+  status: "new" | "archived" | "existing" | "duplicate" | "invalid" | "conflict";
 };
 type Props = {
   organisation: ScreenProps["organisation"];
@@ -69,10 +70,16 @@ type Props = {
 const previewLabels = {
   new: "Nieuw",
   existing: "Bestaat al",
+  archived: "Gearchiveerd",
   duplicate: "Dubbel",
   invalid: "Ongeldig",
   conflict: "Naam en contact-ID verschillen",
 };
+
+function outsidePeriod(person: NonNullable<Preview["archive"]>, project: Props["project"]) {
+  return [person.startsOn, person.endsOn].some((date) => date &&
+    ((project.startsOn && date < project.startsOn) || (project.endsOn && date > project.endsOn)));
+}
 
 function CrewPage(props: Props) {
   const {
@@ -132,9 +139,7 @@ function CrewPage(props: Props) {
       items: rows.map(({ id, version }) => ({ id, version })),
     });
   };
-  const outsideProject = (person: Participant) =>
-    [person.startsOn, person.endsOn].some((date) => date &&
-      ((project.startsOn && date < project.startsOn) || (project.endsOn && date > project.endsOn)));
+  const outsideProject = (person: Participant) => outsidePeriod(person, project);
   const archive = (person: Participant) => {
     if (
       !person.archived &&
@@ -607,6 +612,26 @@ function AddPeople({ props, close }: { props: Props; close: (added?: number, ski
       setSaving(false);
     }
   };
+  const restore = async (row: Preview) => {
+    const participant = row.archive;
+    if (!participant || !props.canProject || submitting.current || busy || outsidePeriod(participant, props.project)) return;
+    submitting.current = true;
+    setSaving(true);
+    invalidate();
+    try {
+      await crewRequest(props.path + "/participants/" + participant.id + "/archive", "PATCH", {
+        version: participant.version, archived: false,
+      });
+      setSelected((old) => old.filter((_, index) => preview?.[index]?.contactId !== row.contactId));
+      setReturned(row.name + " is hersteld met de vorige deelname.");
+      router.reload();
+    } catch (reason) {
+      setError(crewError(reason) + " Controleer het voorbeeld opnieuw.");
+    } finally {
+      submitting.current = false;
+      setSaving(false);
+    }
+  };
   const resolve = (row: Preview, person: Person) => {
     invalidate();
     setSelected((old) => old.map((entry, index) =>
@@ -881,7 +906,24 @@ function AddPeople({ props, close }: { props: Props; close: (added?: number, ski
                         </Button>
                       </>
                     )}
-                    {(row.status === "invalid" || row.status === "conflict") && (
+                    {row.status === "archived" && (
+                      row.archive && props.canProject ? (
+                        <>
+                          <p>Vorige periode · {row.archive.startsOn ?? "Begin project"} t/m {row.archive.endsOn ?? "Einde project"}</p>
+                          {outsidePeriod(row.archive, props.project) ? (
+                            <p>De vorige periode valt buiten dit project. Controleer eerst de projectdatums.</p>
+                          ) : (
+                            <>
+                              <p>Herstellen behoudt de eerdere appdeelname. De keuzes hierboven gelden alleen voor nieuwe deelnemers.</p>
+                              <Button type="button" disabled={busy || saving} onClick={() => void restore(row)}>
+                                Herstellen met vorige deelname
+                              </Button>
+                            </>
+                          )}
+                        </>
+                      ) : <p>Vraag een projectbeheerder om deze deelname te herstellen.</p>
+                    )}
+                    {(row.status === "archived" || row.status === "invalid" || row.status === "conflict") && (
                       <Button type="button" size="sm" variant="ghost" onClick={() => remove(row.row - 1)}>Regel weglaten</Button>
                     )}
                     {row.matches.length > 0 && (

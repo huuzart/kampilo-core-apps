@@ -238,12 +238,14 @@ async function withCrewDialog(run) {
   let delayed;
   const request = async (url, method, data) => {
     calls.push({ url, data });
+    if (url.endsWith("/archive")) return;
     if (url.endsWith("/participants")) return { added: data.contacts.length };
     if (url.includes("/candidates") && url.includes("page=2")) return { items: [{ id: "N", name: "Noa" }], next: null };
     if (url.includes("/candidates")) return { items: [{ id: "M", name: "Manueel" }], next: null, nextPage: 2 };
     const result = { rows: data.rows.map((r, i) => ({
       row: i + 1, name: r.contactId === "F" ? "Finn" : r.name ?? "Vera Voorbeeld", contactId: r.contactId, matches: [],
-      status: r.contactId === "F" && r.name !== "Finn" ? "conflict" : "new", sourceName: r.name,
+      archive: r.contactId === "X" ? { id: "original", version: 3, startsOn: "2027-07-20", endsOn: "2027-07-20" } : undefined,
+      status: r.contactId === "X" ? "archived" : r.contactId === "F" && r.name !== "Finn" ? "conflict" : "new", sourceName: r.name,
     })) };
     if (delayed) await delayed;
     return result;
@@ -285,7 +287,7 @@ async function withCrewDialog(run) {
   try {
     await React.act(async () => root.render(React.createElement(page, {
       organisation: { id: "test" }, project: { name: "Proef" }, path: "/crew", filters: {}, items: [], contactUrl: "/organisations/test/contacts",
-      apps: [], total: 0, canLookup: true, canAdd: true, returnName: "Kompas", returnHref: "/",
+      apps: [], total: 0, canProject: true, canLookup: true, canAdd: true, returnName: "Kompas", returnHref: "/",
     })));
     await click("Personen toevoegen");
     assert.ok(document.querySelector('a[data-keep-trail][target="_blank"][href^="/organisations/test/contacts#new-person="]'));
@@ -448,5 +450,23 @@ test("Crew can deselect on this page and remove a single earlier choice without 
     assert.equal(canConfirm(), false);
     await click("Voorbeeld controleren");
     assert.deepEqual(Array.from(calls.at(-1).data.rows, row => row.contactId), ["N"]);
+  });
+});
+
+test("Archive requires a separate restoration, keeping the remaining selection for a new preview", async () => {
+  await withCrewDialog(async ({ document, click, choose, canConfirm, calls }) => {
+    await choose(new File(["Naam;Contact-ID\nXena;X\nYara;Y"], "archive.csv"));
+    await click("Voorbeeld controleren");
+    assert.match(document.body.textContent, /Vorige periode · 2027-07-20 t\/m 2027-07-20/);
+    assert.equal(canConfirm(), false);
+    assert.ok(!calls.some((entry) => entry.url.endsWith("/archive")));
+    await click("Herstellen met vorige deelname");
+    assert.equal(calls.at(-1).url, "/crew/participants/original/archive");
+    assert.equal(calls.at(-1).data.version, 3);
+    assert.equal(calls.at(-1).data.archived, false);
+    assert.equal(canConfirm(), false);
+    await click("Voorbeeld controleren");
+    assert.deepEqual(Array.from(calls.at(-1).data.rows, row => row.contactId), ["Y"]);
+    assert.ok(canConfirm());
   });
 });

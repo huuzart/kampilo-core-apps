@@ -80,15 +80,33 @@ final class CrewSelection
     /**
      * @param list<array{contactId?:?string,name?:?string,line?:int}> $rows
      * @param list<string> $apps
-     * @return list<array{row:int,line:?int,sourceName:string,status:string,name:string,contactId:?string,matches:list<array{id:string,name:string}>}>
+     * @return list<array{row:int,line:?int,sourceName:string,status:string,name:string,contactId:?string,archive?:array{id:string,version:int,startsOn:?string,endsOn:?string},matches:list<array{id:string,name:string}>}>
      */
     public function preview(ExecutionContext $context, ProjectRef $project, string $source, array $rows, array $apps): array
     {
         $this->authorization->require($context, 'core', 'core.contacts.lookup');
         $this->crew->checkAppSelection($context, $project, $source, $apps);
-        $existing = array_flip($this->crew->rows($context, $project->id)->pluck('contact_id')->all());
+        $result = $this->import->resolve($context, $rows);
+        $ids = array_filter(array_column($result, 'contactId'));
+        $participants = $this->crew->rows($context, $project->id)->whereIn('contact_id', $ids)
+            ->get(['contact_id', 'public_id', 'version', 'archived_at', 'starts_on', 'ends_on'])->keyBy('contact_id');
+        $canRestore = $this->access->permits(fn () => $this->access->projectManage($context, $project));
+        foreach ($result as $index => $item) {
+            if ($item['status'] !== 'new' || $item['contactId'] === null) {
+                continue;
+            }
+            $person = $participants->get($item['contactId']);
+            if ($person === null) {
+                continue;
+            }
+            $result[$index]['status'] = $person->archived_at === null ? 'existing' : 'archived';
+            if ($canRestore && $person->archived_at !== null) {
+                $result[$index]['archive'] = ['id' => (string) $person->public_id, 'version' => (int) $person->version,
+                    'startsOn' => $person->starts_on, 'endsOn' => $person->ends_on];
+            }
+        }
 
-        return $this->import->resolve($context, $rows, $existing);
+        return $result;
     }
 
     /** @return array{id:string,name:string} */
