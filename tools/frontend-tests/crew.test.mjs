@@ -342,3 +342,53 @@ test("Crew shows conflicting names and original line in both formats and require
     });
   }
 });
+
+test("Crew asks whether to append or replace manual choices and blocks until a fresh preview", async () => {
+  for (const [action, expected] of [["Selectie aanvullen", ["M", "A", "B", "C"]], ["Selectie vervangen", ["A", "B", "C"]]]) {
+    await withCrewDialog(async ({ click, mode, choose, canConfirm, calls }) => {
+      await mode("people");
+      await click("Zoeken");
+      await click("Selecteren");
+      await click("Voorbeeld controleren");
+      assert.ok(canConfirm());
+      await mode("file");
+      await choose(valid());
+      assert.equal(canConfirm(), false);
+      await click(action);
+      assert.equal(canConfirm(), false);
+      await click("Voorbeeld controleren");
+      await click("Toevoegen bevestigen");
+      assert.deepEqual(Array.from(calls.at(-1).data.contacts), expected);
+    });
+  }
+});
+
+test("Crew skips a conflict without renumbering or submitting the excluded row", async () => {
+  await withCrewDialog(async ({ document, click, choose, canConfirm, calls }) => {
+    await choose(new File(["Naam;Contact-ID\nNoor;F\n\nCato;D"], "fictief.csv"));
+    await click("Voorbeeld controleren");
+    assert.equal(canConfirm(), false);
+    await click("Regel weglaten");
+    assert.equal(canConfirm(), false);
+    await click("Voorbeeld controleren");
+    assert.match(document.body.textContent, /Regel 4/);
+    await click("Toevoegen bevestigen");
+    assert.deepEqual(Array.from(calls.at(-1).data.contacts), ["D"]);
+    assert.match(document.body.textContent, /1 toegevoegd/);
+  });
+});
+
+test("Crew reads the same seven nonblank mixed rows from both formats and a hundred unique spreadsheet IDs", async () => {
+  const { parseCrewImport } = importer();
+  const values = [[1, "Naam", "Contact-ID"], [2, "Aline", "A"], [3, "Bob", "B"], [4, "Cleo", "C"],
+    [5, "", "A"], [6, "", "B"], [7, "Onbekend", ""], [8, " ", " "], [9, "", "onjuist"]];
+  const csv = new File([values.map(([, ...cells]) => cells.join(";")).join("\n")], "mix.csv");
+  const actual = (rows) => Array.from(rows, r => [r.line, r.name, r.contactId]);
+  const mixed = await parseCrewImport(workbook(values));
+  assert.deepEqual(actual(mixed), actual(await parseCrewImport(csv)));
+  assert.deepEqual(Array.from(mixed, r => r.line), [2, 3, 4, 5, 6, 7, 9]);
+  const complete = await parseCrewImport(workbook([values[0], ...Array.from({ length: 100 }, (_, i) =>
+    [i + 2, "Persoon" + i, "P" + i])]));
+  assert.equal(complete.length, 100);
+  assert.equal(new Set(complete.map(r => r.contactId)).size, 100);
+});

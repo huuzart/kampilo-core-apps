@@ -31,7 +31,7 @@ final class ProjectRecords implements ProjectDirectory
 
     private const PAGE_SIZE = 25;
 
-    public function __construct(private Authorization $authorization, private MutationRecorder $audit, private ProjectApps $appOptions) {}
+    public function __construct(private Authorization $authorization, private MutationRecorder $audit, private ProjectApps $appOptions, private CrewPeriods $periods) {}
 
     /** @return array{items:list<array<string,mixed>>,has_more:bool} */
     public function listing(ExecutionContext $context, int $page, bool $archived): array
@@ -166,6 +166,20 @@ final class ProjectRecords implements ProjectDirectory
     }
 
     /** @param array<string,mixed> $input */
+    public function checkPeriod(ExecutionContext $context, string $id, array $input): array
+    {
+        $this->authorize($context, self::MANAGE);
+        $project = $this->project($context, $id);
+        abort_if($project->archived_at !== null, 409, 'project_archive_state_conflict');
+        $dates = $this->validate($input, array_intersect_key($this->projectRules(), ['starts_on' => true, 'ends_on' => true]));
+
+        return [
+            'errors' => $this->periods->conflicts($context, $id, $dates['starts_on'], $dates['ends_on']),
+            'canRead' => $this->authorization->allows($context, self::APP, CrewAccess::READ),
+        ];
+    }
+
+    /** @param array<string,mixed> $input */
     public function update(ExecutionContext $context, string $id, array $input, int $version): void
     {
         $this->change($context, $id, $version, 'update', function () use ($context, $input): array {
@@ -203,6 +217,14 @@ final class ProjectRecords implements ProjectDirectory
             $this->checkVersion($project, $version);
             abort_unless(($project->archived_at !== null) === $requireArchived, 409, 'project_archive_state_conflict');
             $values = $changes($project);
+            // Repeat the read-only preview under the same organisation lock as Crew writes.
+            if ($operation === 'reactivate' || ($operation === 'update'
+                && ($values['starts_on'] !== $project->starts_on || $values['ends_on'] !== $project->ends_on))) {
+                $errors = $this->periods->conflicts($context, $id, $values['starts_on'] ?? $project->starts_on, $values['ends_on'] ?? $project->ends_on);
+                if ($errors !== []) {
+                    throw ValidationException::withMessages($errors);
+                }
+            }
             $next = (int) $project->version + 1;
             $this->projectQuery($context)->where('public_id', $id)->update($values + ['version' => $next, 'updated_at' => now()]);
             if (isset($values['ends_on']) && $values['ends_on'] !== $project->ends_on) {

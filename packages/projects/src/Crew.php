@@ -5,6 +5,8 @@ namespace Kampilo\Projects;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Kampilo\Contracts\Authorization;
 use Kampilo\Contracts\ContactSelection;
 use Kampilo\Contracts\ExecutionContext;
 use Kampilo\Contracts\MutationRecorder;
@@ -17,6 +19,8 @@ final class Crew implements ProjectCrew
 {
     public function __construct(
         private CrewAccess $access,
+        private Authorization $authorization,
+        private CrewImport $import,
         private ContactSelection $contacts,
         private ProjectAppRegistry $registry,
         private MutationRecorder $audit,
@@ -57,6 +61,7 @@ final class Crew implements ProjectCrew
         $total = (clone $current)->count();
         $selected = $active === null ? null : $this->appRows($context, $project->id)->where('app_id', $active)->where('enabled', true)->select('participant_id');
         $appTotal = $selected === null ? null : (clone $current)->whereIn('public_id', clone $selected)->count();
+        $plannedTotal = null;
         $rows = ($filter['archived'] ?? false) ? $base->whereNotNull('archived_at') : $current;
         if ($selected !== null && ($filter['participation'] ?? null) === 'in') {
             $rows->whereIn('public_id', $selected);
@@ -66,8 +71,13 @@ final class Crew implements ProjectCrew
         if (isset($filter['date'])) {
             abort_if(($project->startsOn !== null && $filter['date'] < $project->startsOn)
                 || ($project->endsOn !== null && $filter['date'] > $project->endsOn), 422, 'crew_invalid_date');
-            $rows->where(fn (Builder $q) => $q->whereNull('starts_on')->orWhere('starts_on', '<=', $filter['date']))
+            $planned = static fn (Builder $q) => $q
+                ->where(fn (Builder $q) => $q->whereNull('starts_on')->orWhere('starts_on', '<=', $filter['date']))
                 ->where(fn (Builder $q) => $q->whereNull('ends_on')->orWhere('ends_on', '>=', $filter['date']));
+            if (! ($filter['archived'] ?? false)) {
+                $plannedTotal = $planned($this->rows($context, $project->id)->whereNull('archived_at'))->count();
+            }
+            $planned($rows);
         }
         if (isset($filter['after'])) {
             $rows->where('public_id', '>', $filter['after']);
@@ -107,24 +117,37 @@ final class Crew implements ProjectCrew
         }
         unset($item);
 
-        return ['items' => $items, 'next' => $after, 'total' => $total, 'appTotal' => $appTotal,
+        return ['items' => $items, 'next' => $after, 'total' => $total, 'plannedTotal' => $plannedTotal, 'appTotal' => $appTotal,
             'activeApp' => $active, 'apps' => array_values($apps), 'canAdd' => $add && ($source === CrewAccess::KOMPAS || ($apps[$this->access->appId($source)]['change'] ?? false)),
             'canProject' => $canProject];
     }
 
     /** @param list<string> $contacts
      * @param list<string> $apps
+     * @param list<array{contactId?:?string,name?:?string,line?:int}>|null $rows
      */
-    public function add(ExecutionContext $context, string $id, string $source, array $contacts, array $apps): void
+    public function add(ExecutionContext $context, string $id, string $source, array $contacts, array $apps, ?array $rows = null): int
     {
-        DB::transaction(function () use ($context, $id, $source, $contacts, $apps): void {
+        return DB::transaction(function () use ($context, $id, $source, $contacts, $apps, $rows): int {
             $this->lock($context, $id);
             $project = $this->access->open($context, $id, $source, true);
+            $this->authorization->require($context, 'core', 'core.contacts.lookup');
             $this->checkAppSelection($context, $project, $source, $apps);
-            $refs = $this->contacts->people($context, $contacts);
-            abort_unless(count($refs) === count($contacts), 422, 'crew_contact_unavailable');
+            if ($rows !== null) {
+                // Compare every source row, including duplicates, before deduplicating the write.
+                $checked = $this->import->resolve($context, $rows);
+                if (array_column($checked, 'contactId') !== $contacts || in_array('conflict', array_column($checked, 'status'), true)) {
+                    throw ValidationException::withMessages(['rows' => 'De selectie stemt niet meer overeen met Connect. Controleer de namen opnieuw.']);
+                }
+            }
+            $contacts = array_values(array_unique($contacts));
+            if ($rows === null) {
+                $refs = $this->contacts->people($context, $contacts);
+                abort_unless(count($refs) === count($contacts), 422, 'crew_contact_unavailable');
+            }
             $existing = $this->rows($context, $id)->whereIn('contact_id', $contacts)->pluck('contact_id')->all();
-            foreach (array_diff($contacts, $existing) as $contact) {
+            $new = array_diff($contacts, $existing);
+            foreach ($new as $contact) {
                 $participant = (string) Str::uuid7();
                 $now = now();
                 $this->rows($context, $id)->insert(['public_id' => $participant, 'organisation_id' => $context->organisationId,
@@ -134,6 +157,8 @@ final class Crew implements ProjectCrew
                 }
                 $this->audit->record($context, 'projects.crew.added', $participant, 1, ['contact_id', 'apps']);
             }
+
+            return count($new);
         }, 3);
     }
 
@@ -181,6 +206,7 @@ final class Crew implements ProjectCrew
                 return;
             }
             if (! $archive) {
+                CrewPeriods::check($project, $row->starts_on, $row->ends_on);
                 abort_unless(isset($this->contacts->people($context, [$row->contact_id])[$row->contact_id]), 422, 'crew_contact_unavailable');
             }
             $this->update($context, $id, $row, ['archived_at' => $archive ? now() : null], $archive ? 'archived' : 'restored', ['archived_at']);
@@ -195,10 +221,7 @@ final class Crew implements ProjectCrew
             $this->access->projectManage($context, $project);
             $row = $this->versioned($context, $id, $participant, $version);
             abort_if($row->archived_at !== null, 409, 'crew_participant_archived');
-            abort_if(($start !== null && $end !== null && $start > $end)
-                || ($project->startsOn !== null && (($start !== null && $start < $project->startsOn) || ($end !== null && $end < $project->startsOn)))
-                || ($project->endsOn !== null && (($start !== null && $start > $project->endsOn) || ($end !== null && $end > $project->endsOn))),
-                422, 'crew_invalid_period');
+            CrewPeriods::check($project, $start, $end);
             $this->update($context, $id, $row, ['starts_on' => $start, 'ends_on' => $end], 'period_changed', ['starts_on', 'ends_on']);
         }, 3);
     }

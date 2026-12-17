@@ -101,9 +101,7 @@ final class CrewController
     {
         [$context, $id, $source] = $this->location($request);
         $project = $this->access->open($context, $id, $source, true);
-        $input = $request->validate(['rows' => ['required', 'array', 'list', 'max:500'],
-            'rows.*' => ['array:contactId,name'], 'rows.*.contactId' => ['nullable', 'string', 'max:100'],
-            'rows.*.name' => ['nullable', 'string', 'max:200'], ...$this->appsRules()]);
+        $input = $request->validate([...$this->rowRules(), ...$this->appsRules()]);
 
         return $this->json(['rows' => $this->selection->preview($context, $project, $source, $input['rows'], $input['apps'])]);
     }
@@ -114,11 +112,24 @@ final class CrewController
         $this->access->open($context, $id, $source, true);
         $this->authorization->require($context, 'core', 'core.contacts.lookup');
         $input = $request->validate(['contacts' => ['required', 'array', 'list', 'max:500'],
-            'contacts.*' => ['required', 'uuid'], ...$this->appsRules()]);
-        $contacts = array_values(array_unique(array_map(strtolower(...), $input['contacts'])));
-        $this->crew->add($context, $id, $source, $contacts, $input['apps']);
+            'contacts.*' => ['required', 'uuid'], ...$this->appsRules(), ...$this->rowRules(true)]);
+        $contacts = array_map(strtolower(...), $input['contacts']);
+        $added = $this->crew->add($context, $id, $source, $contacts, $input['apps'], $input['rows'] ?? null);
 
-        return response()->noContent();
+        // Existing direct-ID API clients do not send file rows.
+        return isset($input['rows']) ? $this->json(['added' => $added]) : response()->noContent();
+    }
+
+    /** @return array<string,list<string>> */
+    private function rowRules(bool $optional = false): array
+    {
+        return [
+            'rows' => $optional ? ['sometimes', 'required', 'array', 'list', 'max:500'] : ['required', 'array', 'list', 'max:500'],
+            'rows.*' => ['array:contactId,name,line'],
+            'rows.*.contactId' => ['nullable', 'string', 'max:100'],
+            'rows.*.name' => ['nullable', 'string', 'max:201'],
+            'rows.*.line' => ['sometimes', 'integer', 'min:1', 'max:2097152'],
+        ];
     }
 
     public function participation(Request $request): Response

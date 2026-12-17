@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import { crewRequest } from './crew-request';
 import { Link, useForm } from '@inertiajs/react';
 import { FieldError, MultilineField } from '@kampilo/ui';
 import { Button } from '@kampilo/ui/components/button';
@@ -44,6 +46,39 @@ function ProjectForm({
             ? { version: project.version }
             : { submission_id: submissionId }),
     });
+    const [review, setReview] = useState<{
+        key: string;
+        canRead: boolean;
+        errors: { starts_on?: string; ends_on?: string };
+        failed?: boolean;
+    } | null>(null);
+    const [retry, setRetry] = useState(0);
+    const { starts_on: start, ends_on: end } = form.data;
+    const changed = project && (project.starts_on !== start || project.ends_on !== end);
+    const checkKey = changed && start && end && start <= end
+        ? JSON.stringify([href, start, end, retry])
+        : null;
+    const current = review && review.key === checkKey ? review : null;
+    const blocked = checkKey !== null && (!current || current.failed || Object.keys(current.errors).length > 0);
+    useEffect(() => {
+        if (!checkKey) return;
+        let active = true;
+        const timer = window.setTimeout(async () => {
+            try {
+                const result = await crewRequest<{
+                    canRead: boolean;
+                    errors: { starts_on?: string; ends_on?: string };
+                }>(href + '/period-check', 'POST', { starts_on: start, ends_on: end });
+                if (active) setReview({ key: checkKey, ...result });
+            } catch {
+                if (active) setReview({ key: checkKey, canRead: false, errors: {}, failed: true });
+            }
+        }, 250);
+        return () => {
+            active = false;
+            window.clearTimeout(timer);
+        };
+    }, [checkKey, href, start, end]);
     const textFields = [
         ['location', 'Locatie', 160],
         ['age_group', 'Leeftijdsgroep', 100],
@@ -82,6 +117,7 @@ function ProjectForm({
                             className="space-y-5"
                             onSubmit={(event) => {
                                 event.preventDefault();
+                                if (blocked) return;
                                 if (project) form.patch(href);
                                 else form.post(href);
                             }}
@@ -170,7 +206,7 @@ function ProjectForm({
                                 </Field>
                                 <Field
                                     label="Startdatum (verplicht)"
-                                    error={form.errors.starts_on}
+                                    error={current?.errors.starts_on ?? form.errors.starts_on}
                                 >
                                     {(props) => (
                                         <Input
@@ -180,18 +216,17 @@ function ProjectForm({
                                             min="1000-01-01"
                                             max="9999-12-31"
                                             value={form.data.starts_on}
-                                            onChange={(event) =>
-                                                form.setData(
-                                                    'starts_on',
-                                                    event.target.value,
-                                                )
-                                            }
+                                            onChange={(event) => {
+                                                setReview(null);
+                                                form.clearErrors('starts_on', 'ends_on');
+                                                form.setData('starts_on', event.target.value);
+                                            }}
                                         />
                                     )}
                                 </Field>
                                 <Field
                                     label="Einddatum (verplicht)"
-                                    error={form.errors.ends_on}
+                                    error={start && end && end < start ? 'Kies een einddatum op of na de startdatum.' : current?.errors.ends_on ?? form.errors.ends_on}
                                 >
                                     {(props) => (
                                         <Input
@@ -204,15 +239,42 @@ function ProjectForm({
                                             }
                                             max="9999-12-31"
                                             value={form.data.ends_on}
-                                            onChange={(event) =>
-                                                form.setData(
-                                                    'ends_on',
-                                                    event.target.value,
-                                                )
-                                            }
+                                            onChange={(event) => {
+                                                setReview(null);
+                                                form.clearErrors('starts_on', 'ends_on');
+                                                form.setData('ends_on', event.target.value);
+                                            }}
                                         />
                                     )}
                                 </Field>
+                                {project && blocked && (
+                                    <div className="space-y-2 rounded-md border p-3" role="status">
+                                        {!current ? 'Deelnameperiodes controleren…' : (
+                                            <>
+                                                <p>{current.failed
+                                                    ? 'Controleren is niet gelukt. Probeer opnieuw.'
+                                                    : 'Kies andere projectdatums of pas eerst de afwijkende deelname aan. Er is niets opgeslagen.'}</p>
+                                                <div className="flex flex-wrap gap-2">
+                                                    <Button type="button" variant="outline" onClick={() => {
+                                                        setReview(null);
+                                                        form.clearErrors('starts_on', 'ends_on');
+                                                        form.setData({ ...form.data, starts_on: project.starts_on, ends_on: project.ends_on });
+                                                    }}>Oorspronkelijke datums behouden</Button>
+                                                    {current.canRead && (
+                                                        <Button type="button" variant="outline" asChild>
+                                                            <a href={href + '/crew'} target="_blank" rel="noopener noreferrer">
+                                                                Crew bekijken in nieuw tabblad
+                                                            </a>
+                                                        </Button>
+                                                    )}
+                                                    <Button type="button" onClick={() => setRetry((old) => old + 1)}>
+                                                        Opnieuw controleren
+                                                    </Button>
+                                                </div>
+                                            </>
+                                        )}
+                                    </div>
+                                )}
                                 {textFields.map(([key, label, max]) => (
                                     <Field
                                         key={key}
@@ -252,7 +314,7 @@ function ProjectForm({
                                 }
                             />
                             <div className="flex flex-wrap gap-2">
-                                <Button disabled={form.processing}>
+                                <Button disabled={form.processing || !!blocked}>
                                     {project
                                         ? 'Wijzigingen opslaan'
                                         : 'Project aanmaken'}

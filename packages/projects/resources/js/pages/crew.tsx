@@ -8,7 +8,7 @@ import {
   DialogTitle,
 } from "@kampilo/ui/components/dialog";
 import { Input } from "@kampilo/ui/components/input";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { parseCrewImport } from "./crew-import";
 import { crewError, crewRequest } from "./crew-request";
 import { Screen, projectLayout, type ScreenProps } from "./shared";
@@ -34,19 +34,22 @@ type Filters = {
   after?: string;
 };
 type Person = { id: string; name: string };
-type SourceRow = { contactId?: string; name?: string };
+type SourceRow = { line?: number; contactId?: string; name?: string };
 type Preview = {
   row: number;
+  line?: number | null;
+  sourceName: string;
   name: string;
   contactId: string | null;
   matches: Person[];
-  status: "new" | "existing" | "duplicate" | "invalid";
+  status: "new" | "existing" | "duplicate" | "invalid" | "conflict";
 };
 type Props = {
   organisation: ScreenProps["organisation"];
-  project: { name: string; archived: boolean; startsOn?: string | null; endsOn?: string | null };
+  project: { id: string; name: string; archived: boolean; startsOn?: string | null; endsOn?: string | null };
   items: Participant[];
   total: number;
+  plannedTotal: number | null;
   appTotal: number | null;
   next: string | null;
   apps: App[];
@@ -68,6 +71,7 @@ const previewLabels = {
   existing: "Bestaat al",
   duplicate: "Dubbel",
   invalid: "Ongeldig",
+  conflict: "Naam en contact-ID verschillen",
 };
 
 function CrewPage(props: Props) {
@@ -85,6 +89,7 @@ function CrewPage(props: Props) {
     filters,
   } = props;
   const [checked, setChecked] = useState<string[]>([]);
+  const [notice, setNotice] = useState("");
   const [dialog, setDialog] = useState(false);
   const [period, setPeriod] = useState<Participant | null>(null);
   const [error, setError] = useState("");
@@ -127,6 +132,9 @@ function CrewPage(props: Props) {
       items: rows.map(({ id, version }) => ({ id, version })),
     });
   };
+  const outsideProject = (person: Participant) =>
+    [person.startsOn, person.endsOn].some((date) => date &&
+      ((project.startsOn && date < project.startsOn) || (project.endsOn && date > project.endsOn)));
   const archive = (person: Participant) => {
     if (
       !person.archived &&
@@ -156,12 +164,16 @@ function CrewPage(props: Props) {
         <div>
           <h2 className="text-lg font-semibold">{project.name}</h2>
           <p className="text-sm text-muted-foreground" aria-live="polite">
+            {filters.date && props.plannedTotal != null && (
+              <>{props.plannedTotal} gepland op {new Intl.DateTimeFormat("nl-BE", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(filters.date))} · </>
+            )}
             {total} in dit project
             {appTotal !== null && app ? " · " + appTotal + " in " + app.name : ""}
           </p>
         </div>
-        {props.canLookup && <Button onClick={() => setDialog(true)}>Personen toevoegen</Button>}
+        {props.canLookup && <Button onClick={() => { setNotice(""); setDialog(true); }}>Personen toevoegen</Button>}
       </div>
+      {notice && <p role="status">{notice}</p>}
       {project.archived && <p>Dit project is gearchiveerd. Je kunt de deelnemers bekijken.</p>}
       {props.canAdd && !props.canLookup && (
         <p>Personen toevoegen vereist ook het recht om Connect-contacten op te zoeken.</p>
@@ -216,7 +228,7 @@ function CrewPage(props: Props) {
           </label>
         )}
         <label className="grid gap-1 text-sm">
-          Aanwezig op
+          Gepland op
           <Input type="date" name="date" defaultValue={filters.date} min={project.startsOn ?? undefined} max={project.endsOn ?? undefined} />
         </label>
         <Button type="submit" variant="outline">
@@ -344,9 +356,17 @@ function CrewPage(props: Props) {
                     Periode wijzigen
                   </Button>
                 )}
+                {props.canProject && person.archived && outsideProject(person) && (
+                  <div className="max-w-sm text-sm">
+                    <p>Herstel van {person.name} valt buiten de projectperiode. Laat de deelname in het archief of wijzig eerst de projectdatums.</p>
+                    <Link className="underline" href={"/organisations/" + organisation.id + "/projects/" + project.id + "/edit"}>
+                      Projectperiode bekijken
+                    </Link>
+                  </div>
+                )}
                 {props.canProject && (
                   <Button
-                    disabled={busy || (person.archived && !person.available)}
+                    disabled={busy || (person.archived && (!person.available || outsideProject(person)))}
                     variant="outline"
                     size="sm"
                     onClick={() => archive(person)}
@@ -366,7 +386,10 @@ function CrewPage(props: Props) {
           </Button>
         </div>
       )}
-      {dialog && <AddPeople props={props} close={() => setDialog(false)} />}
+      {dialog && <AddPeople key={path} props={props} close={(added, skipped) => {
+        setDialog(false);
+        if (added !== undefined) setNotice(added + " toegevoegd · " + skipped + " overgeslagen");
+      }} />}
       {period && (
         <Dialog
           open
@@ -394,11 +417,11 @@ function CrewPage(props: Props) {
             >
               <label className="grid gap-1">
                 Vanaf
-                <Input type="date" name="startsOn" defaultValue={period.startsOn ?? ""} />
+                <Input type="date" name="startsOn" min={project.startsOn ?? undefined} max={project.endsOn ?? undefined} defaultValue={period.startsOn ?? ""} />
               </label>
               <label className="grid gap-1">
                 Tot en met
-                <Input type="date" name="endsOn" defaultValue={period.endsOn ?? ""} />
+                <Input type="date" name="endsOn" min={project.startsOn ?? undefined} max={project.endsOn ?? undefined} defaultValue={period.endsOn ?? ""} />
               </label>
               <Button disabled={busy} type="submit">
                 Bewaren
@@ -411,7 +434,7 @@ function CrewPage(props: Props) {
   );
 }
 
-function AddPeople({ props, close }: { props: Props; close: () => void }) {
+function AddPeople({ props, close }: { props: Props; close: (added?: number, skipped?: number) => void }) {
   const [mode, setMode] = useState("people");
   const [search, setSearch] = useState("");
   const [results, setResults] = useState<Person[]>([]);
@@ -425,38 +448,74 @@ function AddPeople({ props, close }: { props: Props; close: () => void }) {
   const [previousId, setPreviousId] = useState<string | null>(null);
   const [nextPage, setNextPage] = useState<number | null>(null);
 
-  const run = async (work: () => Promise<void>) => {
+  const [pendingFile, setPendingFile] = useState<SourceRow[] | null>(null);
+  const [fileError, setFileError] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const revision = useRef(0);
+  const submitting = useRef(false);
+
+  // Every asynchronous reader owns one revision. Only the current one may publish results or reset busy.
+  const invalidate = () => {
+    revision.current++;
+    setPreview(null);
+    setError("");
+    setBusy(false);
+  };
+  const run = async <T,>(read: () => Promise<T>, apply: (result: T) => void, file = false) => {
+    const current = ++revision.current;
     setBusy(true);
     setError("");
     try {
-      await work();
+      const result = await read();
+      if (current === revision.current) apply(result);
     } catch (reason) {
+      if (current !== revision.current) return;
+      if (file) setFileError(true);
       setError(crewError(reason));
     } finally {
-      setBusy(false);
+      if (current === revision.current) setBusy(false);
     }
   };
-  const lookup = (after?: string, pageNumber?: number, from = previousId) =>
-    run(async () => {
-      const query = new URLSearchParams(
-        mode === "previous"
-          ? from
-            ? { previous: from }
-            : { kind: "projects" }
-          : { kind: mode, search },
-      );
-      if (after) query.set("after", after);
-      if (pageNumber) query.set("page", String(pageNumber));
-      const page = await crewRequest<{ items: Person[]; next: string | null; nextPage?: number }>(
+  const chooseFile = (file: File) => {
+    invalidate();
+    setPendingFile(null);
+    setFileError(false);
+    // Retain manual choices separately. A failed replacement can never resubmit a previous file.
+    const manual = selected.filter((item) => item.line === undefined);
+    setSelected(manual);
+    void run(
+      () => parseCrewImport(file),
+      (rows) => {
+        if (manual.length > 0) setPendingFile(rows);
+        else setSelected(rows);
+      },
+      true,
+    );
+  };
+  const lookup = (after?: string, pageNumber?: number, from = previousId) => {
+    const query = new URLSearchParams(
+      mode === "previous"
+        ? from
+          ? { previous: from }
+          : { kind: "projects" }
+        : { kind: mode, search },
+    );
+    if (after) query.set("after", after);
+    if (pageNumber) query.set("page", String(pageNumber));
+    return run(
+      () => crewRequest<{ items: Person[]; next: string | null; nextPage?: number }>(
         props.path + "/candidates?" + query,
-      );
-      setResults(page.items);
-      setNext(page.next);
-      setNextPage(page.nextPage ?? null);
-      setLookedUp(true);
-    });
+      ),
+      (page) => {
+        setResults(page.items);
+        setNext(page.next);
+        setNextPage(page.nextPage ?? null);
+        setLookedUp(true);
+      },
+    );
+  };
   const add = (people: Person[]) => {
-    setPreview(null);
+    invalidate();
     setSelected((old) => [
       ...old,
       ...people
@@ -464,32 +523,52 @@ function AddPeople({ props, close }: { props: Props; close: () => void }) {
         .map((person) => ({ contactId: person.id, name: person.name })),
     ]);
   };
+  const blocked = busy || saving || !!pendingFile || fileError || selected.length < 1 || selected.length > 500;
   const check = (event: FormEvent) => {
     event.preventDefault();
-    void run(async () => {
-      const result = await crewRequest<{ rows: Preview[] }>(props.path + "/preview", "POST", {
+    if (blocked) return;
+    invalidate();
+    void run(
+      () => crewRequest<{ rows: Preview[] }>(props.path + "/preview", "POST", { rows: selected, apps }),
+      (result) => setPreview(result.rows),
+    );
+  };
+  const canSubmit = !blocked && preview !== null && preview.length === selected.length &&
+    preview.some((row) => row.status === "new") &&
+    preview.every((row) => row.contactId && ["new", "existing", "duplicate"].includes(row.status));
+  const confirm = async () => {
+    if (!canSubmit || !preview || submitting.current) return;
+    submitting.current = true;
+    setSaving(true);
+    setError("");
+    try {
+      const result = await crewRequest<{ added: number }>(props.path + "/participants", "POST", {
+        contacts: preview.map((row) => row.contactId),
         rows: selected,
         apps,
       });
-      setPreview(result.rows);
-    });
-  };
-  const confirm = () =>
-    void run(async () => {
-      const ids = (preview ?? []).flatMap((row) =>
-        row.status === "new" && row.contactId ? [row.contactId] : [],
-      );
-      if (ids.length === 0) return;
-      await crewRequest(props.path + "/participants", "POST", { contacts: ids, apps });
-      close();
+      close(result.added, selected.length - result.added);
       router.reload();
-    });
+    } catch (reason) {
+      setPreview(null);
+      setError(crewError(reason) + " Controleer de selectie opnieuw.");
+    } finally {
+      submitting.current = false;
+      setSaving(false);
+    }
+  };
+  const resolve = (row: Preview, person: Person) => {
+    invalidate();
+    setSelected((old) => old.map((entry, index) =>
+      index === row.row - 1 ? { ...entry, contactId: person.id, name: person.name } : entry,
+    ));
+  };
 
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy) close();
+        if (!open && !submitting.current) { revision.current++; close(); }
       }}
     >
       <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
@@ -502,240 +581,253 @@ function AddPeople({ props, close }: { props: Props; close: () => void }) {
             {error}
           </p>
         )}
-        <label className="grid gap-1 text-sm">
-          Bron
-          <select
-            className="min-h-10 rounded-md border bg-background px-2"
-            value={mode}
-            onChange={(event) => {
-              setMode(event.target.value);
-              setResults([]);
-              setNext(null);
-              setNextPage(null);
-              setSearch("");
-              setPreviousId(null);
-              setLookedUp(false);
-            }}
-          >
-            <option value="people">Connect-contacten</option>
-            {props.canGroups && <option value="groups">Connect-groep</option>}
-            <option value="previous">Vorig project</option>
-            <option value="file">CSV of XLSX</option>
-          </select>
-        </label>
-        {mode === "file" ? (
+        <fieldset disabled={saving} className="grid min-w-0 gap-4">
           <label className="grid gap-1 text-sm">
-            Bestand met Naam of Contact-ID
-            <Input
-              type="file"
-              accept=".csv,.xlsx"
-              disabled={busy}
+            Bron
+            <select
+              className="min-h-10 rounded-md border bg-background px-2"
+              value={mode}
               onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file)
-                  void run(async () => {
-                    setSelected(await parseCrewImport(file));
-                    setPreview(null);
-                  });
-              }}
-            />
-          </label>
-        ) : mode === "previous" ? (
-          <div>
-            <Button
-              disabled={busy}
-              variant="outline"
-              onClick={() => {
+                invalidate();
+                setPendingFile(null);
+                setFileError(false);
+                setMode(event.target.value);
+                setResults([]);
+                setNext(null);
+                setNextPage(null);
+                setSearch("");
                 setPreviousId(null);
-                void lookup(undefined, undefined, null);
+                setLookedUp(false);
               }}
             >
-              Kies een eerder project
-            </Button>
-          </div>
-        ) : (
-          <form
-            className="flex flex-wrap items-end gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void lookup();
-            }}
-          >
-            <label className="grid flex-1 gap-1 text-sm">
-              Zoeken op naam
-              <Input value={search} onChange={(event) => setSearch(event.target.value)} />
+              <option value="people">Connect-contacten</option>
+              {props.canGroups && <option value="groups">Connect-groep</option>}
+              <option value="previous">Vorig project</option>
+              <option value="file">CSV of XLSX</option>
+            </select>
+          </label>
+          {mode === "file" ? (
+            <label className="grid gap-1 text-sm">
+              Bestand met Naam of Contact-ID
+              <Input
+                type="file"
+                accept=".csv,.xlsx"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) chooseFile(file);
+                  else invalidate();
+                }}
+              />
+              {selected.some((row) => row.line !== undefined) && (
+                <span>Een ander bestand vervangt de huidige bestandsregels.</span>
+              )}
             </label>
-            <Button disabled={busy} type="submit">
-              Zoeken
-            </Button>
-          </form>
-        )}
-        {lookedUp && results.length === 0 && <p className="text-sm">Geen resultaten.</p>}
-        {results.length > 0 && (
-          <ul className="max-h-44 divide-y overflow-y-auto rounded-md border">
-            {results.map((person) => (
-              <li key={person.id} className="flex items-center justify-between gap-2 p-2 text-sm">
-                <span className="min-w-0 break-words">
-                  {person.name}
-                  {mode !== "groups" && (
-                    <small className="block text-muted-foreground">{person.id}</small>
-                  )}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => {
-                    if (mode === "groups")
-                      void run(async () => {
-                        const group = await crewRequest<{ items: Person[] }>(
-                          props.path + "/candidates?group=" + encodeURIComponent(person.id),
-                        );
-                        add(group.items);
-                      });
-                    else if (mode === "previous" && !previousId) {
-                      setPreviousId(person.id);
-                      void lookup(undefined, undefined, person.id);
-                    } else add([person]);
-                  }}
-                >
-                  {mode === "groups" ? "Groep selecteren" : "Selecteren"}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {(next || nextPage) && (
-          <Button
-            variant="outline"
-            disabled={busy}
-            onClick={() => void lookup(next ?? undefined, nextPage ?? undefined)}
-          >
-            Volgende resultaten
-          </Button>
-        )}
-        {props.contactUrl && (
-          <a className="text-sm underline" href={props.contactUrl} target="_blank" rel="noreferrer">
-            Nieuw contact in Connect
-          </a>
-        )}
-        <form className="grid gap-3" onSubmit={check}>
-          {props.apps.some((app) => app.change) && (
-            <fieldset className="grid gap-1">
-              <legend className="font-medium">Deelname aan apps</legend>
-              {props.apps
-                .filter((app) => app.change)
-                .map((app) => (
-                  <label key={app.id} className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={apps.includes(app.id)}
-                      disabled={app.id === props.sourceApp}
-                      onChange={(event) => {
-                        setApps((old) =>
-                          event.target.checked
-                            ? [...old, app.id]
-                            : old.filter((id) => id !== app.id),
-                        );
-                        setPreview(null);
-                      }}
-                    />
-                    {app.name}
-                  </label>
-                ))}
-            </fieldset>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={busy || selected.length < 1 || selected.length > 500}>
-              Voorbeeld controleren
-            </Button>
-            <Button
-              variant="ghost"
-              type="button"
-              onClick={() => {
-                setSelected([]);
-                setPreview(null);
+          ) : mode === "previous" ? (
+            <div>
+              <Button
+                disabled={busy}
+                variant="outline"
+                onClick={() => {
+                  setPreviousId(null);
+                  void lookup(undefined, undefined, null);
+                }}
+              >
+                Kies een eerder project
+              </Button>
+            </div>
+          ) : (
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void lookup();
               }}
-              disabled={busy || selected.length === 0}
             >
-              Selectie wissen
-            </Button>
-            <span className="self-center text-sm">{selected.length} geselecteerd</span>
-          </div>
-        </form>
-        {preview && (
-          <section className="grid gap-2" aria-label="Voorbeeldcontrole">
-            <p className="text-sm">
-              Appdeelname voor nieuwe deelnemers:{" "}
-              {props.apps
-                .filter((app) => apps.includes(app.id))
-                .map((app) => app.name)
-                .join(", ") || "geen"}
-              .
-            </p>
-            <ol className="max-h-44 list-decimal divide-y overflow-y-auto rounded-md border pl-7">
-              {preview.map((row) => (
-                <li key={row.row} className="p-2 text-sm">
-                  {row.name || "Onbekend contact"} · {previewLabels[row.status]}
-                  {row.status === "invalid" && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        setSelected((old) => old.filter((_, index) => index !== row.row - 1));
-                        setPreview(null);
-                      }}
-                    >
-                      Regel weglaten
-                    </Button>
-                  )}
-                  {row.matches.length > 0 && (
-                    <label className="grid gap-1">
-                      Kies het juiste contact
-                      <select
-                        className="rounded border bg-background p-2"
-                        defaultValue=""
-                        onChange={(event) => {
-                          const option = row.matches.find(
-                            (person) => person.id === event.target.value,
-                          );
-                          if (!option) return;
-                          setSelected((old) =>
-                            old.map((entry, index) =>
-                              index === row.row - 1
-                                ? { contactId: option.id, name: option.name }
-                                : entry,
-                            ),
-                          );
-                          setPreview(null);
-                        }}
-                      >
-                        <option value="" disabled>
-                          Kies een persoon
-                        </option>
-                        {row.matches.map((person) => (
-                          <option key={person.id} value={person.id}>
-                            {person.name} ({person.id})
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
+              <label className="grid flex-1 gap-1 text-sm">
+                Zoeken op naam
+                <Input value={search} onChange={(event) => setSearch(event.target.value)} />
+              </label>
+              <Button disabled={busy} type="submit">
+                Zoeken
+              </Button>
+            </form>
+          )}
+          {lookedUp && results.length === 0 && <p className="text-sm">Geen resultaten.</p>}
+          {results.length > 0 && (
+            <ul className="max-h-44 divide-y overflow-y-auto rounded-md border">
+              {results.map((person) => (
+                <li key={person.id} className="flex items-center justify-between gap-2 p-2 text-sm">
+                  <span className="min-w-0 break-words">
+                    {person.name}
+                    {mode !== "groups" && (
+                      <small className="block text-muted-foreground">{person.id}</small>
+                    )}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      if (mode === "groups")
+                        void run(
+                          () => crewRequest<{ items: Person[] }>(
+                            props.path + "/candidates?group=" + encodeURIComponent(person.id),
+                          ),
+                          (group) => add(group.items),
+                        );
+                      else if (mode === "previous" && !previousId) {
+                        setPreviousId(person.id);
+                        void lookup(undefined, undefined, person.id);
+                      } else add([person]);
+                    }}
+                  >
+                    {mode === "groups" ? "Groep selecteren" : "Selecteren"}
+                  </Button>
                 </li>
               ))}
-            </ol>
+            </ul>
+          )}
+          {(next || nextPage) && (
             <Button
-              disabled={
-                busy ||
-                preview.some((row) => row.status === "invalid") ||
-                !preview.some((row) => row.status === "new")
-              }
-              onClick={confirm}
+              variant="outline"
+              disabled={busy}
+              onClick={() => void lookup(next ?? undefined, nextPage ?? undefined)}
             >
-              Toevoegen bevestigen
+              Volgende resultaten
             </Button>
-          </section>
-        )}
+          )}
+          {props.contactUrl && (
+            <a className="text-sm underline" href={props.contactUrl} target="_blank" rel="noreferrer">
+              Nieuw contact in Connect
+            </a>
+          )}
+          {pendingFile && (
+            <div className="grid gap-2 rounded-md border p-3">
+              <p>{pendingFile.length} bestandsregels en {selected.length} eerder gekozen personen. Wat wil je behouden?</p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" disabled={selected.length + pendingFile.length > 500} onClick={() => {
+                  invalidate();
+                  setSelected([...selected, ...pendingFile]);
+                  setPendingFile(null);
+                }}>Selectie aanvullen</Button>
+                <Button type="button" variant="outline" onClick={() => {
+                  invalidate();
+                  setSelected(pendingFile);
+                  setPendingFile(null);
+                }}>Selectie vervangen</Button>
+              </div>
+              {selected.length + pendingFile.length > 500 && <p>Maximaal 500 regels per controle.</p>}
+            </div>
+          )}
+          <form className="grid gap-3" onSubmit={check}>
+            {props.apps.some((app) => app.change) && (
+              <fieldset className="grid gap-1">
+                <legend className="font-medium">Deelname aan apps</legend>
+                {props.apps
+                  .filter((app) => app.change)
+                  .map((app) => (
+                    <label key={app.id} className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={apps.includes(app.id)}
+                        disabled={busy || app.id === props.sourceApp}
+                        onChange={(event) => {
+                          setApps((old) =>
+                            event.target.checked
+                              ? [...old, app.id]
+                              : old.filter((id) => id !== app.id),
+                          );
+                          invalidate();
+                        }}
+                      />
+                      {app.name}
+                    </label>
+                  ))}
+              </fieldset>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={blocked}>
+                Voorbeeld controleren
+              </Button>
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={() => {
+                  invalidate();
+                  setSelected([]);
+                  setPendingFile(null);
+                  setFileError(false);
+                }}
+                disabled={busy || selected.length === 0}
+              >
+                Selectie wissen
+              </Button>
+              <span className="self-center text-sm">{selected.length} geselecteerd</span>
+            </div>
+          </form>
+          {preview && (
+            <section className="grid gap-2" aria-label="Voorbeeldcontrole">
+              <p className="text-sm">
+                Appdeelname voor nieuwe deelnemers:{" "}
+                {props.apps
+                  .filter((app) => apps.includes(app.id))
+                  .map((app) => app.name)
+                  .join(", ") || "geen"}
+                .
+              </p>
+              <p role="status">
+                {Object.entries(previewLabels).map(([key, label]) => {
+                  const count = preview.filter((row) => row.status === key).length;
+                  return count ? count + " " + label.toLocaleLowerCase("nl-BE") : "";
+                }).filter(Boolean).join(" · ")}
+              </p>
+              <ol className="max-h-64 divide-y overflow-y-auto rounded-md border">
+                {preview.map((row) => (
+                  <li key={row.row} className="grid gap-2 p-2 text-sm">
+                    <div>
+                      <strong>Regel {row.line ?? selected[row.row - 1]?.line ?? row.row}</strong>
+                      {" · "}{previewLabels[row.status]}
+                      {row.status !== "conflict" && <> · {row.name || "Onbekend contact"}</>}
+                    </div>
+                    {row.status === "conflict" && row.contactId && (
+                      <>
+                        <dl className="grid grid-cols-2 gap-3 break-words">
+                          <div><dt>In het bestand</dt><dd className="font-semibold">{row.sourceName}</dd></div>
+                          <div><dt>In Connect bij deze ID</dt><dd className="font-semibold">{row.name}</dd></div>
+                        </dl>
+                        <Button type="button" variant="outline" className="h-auto whitespace-normal"
+                          onClick={() => resolve(row, { id: row.contactId!, name: row.name })}>
+                          Gebruik {row.name}
+                        </Button>
+                      </>
+                    )}
+                    {(row.status === "invalid" || row.status === "conflict") && (
+                      <Button type="button" size="sm" variant="ghost" onClick={() => {
+                        invalidate();
+                        setSelected((old) => old.filter((_, index) => index !== row.row - 1));
+                      }}>Regel weglaten</Button>
+                    )}
+                    {row.matches.length > 0 && (
+                      <label className="grid gap-1">
+                        Kies het juiste contact
+                        <select className="rounded border bg-background p-2" defaultValue="" onChange={(event) => {
+                          const option = row.matches.find((person) => person.id === event.target.value);
+                          if (option) resolve(row, option);
+                        }}>
+                          <option value="" disabled>Kies een persoon</option>
+                          {row.matches.map((person) => (
+                            <option key={person.id} value={person.id}>{person.name} ({person.id})</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </li>
+                ))}
+              </ol>
+              <Button disabled={!canSubmit} onClick={confirm}>Toevoegen bevestigen</Button>
+            </section>
+          )}
+        </fieldset>
       </DialogContent>
     </Dialog>
   );

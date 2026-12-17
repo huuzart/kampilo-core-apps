@@ -11,6 +11,7 @@ Route::middleware(['api', 'kampilo.api'])->prefix('api/v1/organisations/{organis
     Route::get('/configuration/types/{type}', [ProjectsController::class, 'type'])->whereUuid('type')->name('type');
     Route::patch('/configuration/types/{type}', [ProjectsController::class, 'updateType'])->whereUuid('type')->name('update-type');
     Route::get('/{project}', [ProjectsController::class, 'show'])->whereUuid('project')->name('show');
+    Route::post('/{project}/period-check', [ProjectsController::class, 'checkPeriod'])->whereUuid('project')->name('period-check');
     Route::patch('/{project}', [ProjectsController::class, 'update'])->whereUuid('project')->name('update');
     Route::patch('/{project}/apps', [ProjectsController::class, 'updateApps'])->whereUuid('project')->name('update-apps');
     Route::post('/{project}/archive', [ProjectsController::class, 'archive'])->whereUuid('project')->name('archive');

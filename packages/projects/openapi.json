@@ -180,6 +180,12 @@
                     },
                     "canProject": {
                       "type": "boolean"
+                    },
+                    "plannedTotal": {
+                      "type": "integer",
+                      "nullable": true,
+                      "minimum": 0,
+                      "description": "Actieve deelnemers in het project op de gevraagde dag, vóór zoek- en appfilters. Geen registratie van feitelijke aanwezigheid."
                     }
                   }
                 }
@@ -365,6 +371,12 @@
                         },
                         "name": {
                           "type": "string"
+                        },
+                        "line": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 2097152,
+                          "description": "Oorspronkelijk regelnummer in het bestand"
                         }
                       }
                     },
@@ -410,7 +422,8 @@
                               "new",
                               "existing",
                               "duplicate",
-                              "invalid"
+                              "invalid",
+                              "conflict"
                             ]
                           },
                           "matches": {
@@ -427,6 +440,15 @@
                                 }
                               }
                             }
+                          },
+                          "line": {
+                            "type": "integer",
+                            "nullable": true,
+                            "minimum": 1
+                          },
+                          "sourceName": {
+                            "type": "string",
+                            "description": "Ingevoerde naam vóór de vergelijking met Connect"
                           }
                         }
                       }
@@ -496,6 +518,28 @@
                       "type": "string"
                     },
                     "maxItems": 50
+                  },
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "contactId": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "line": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 2097152,
+                          "description": "Oorspronkelijk regelnummer in het bestand"
+                        }
+                      }
+                    },
+                    "maxItems": 500,
+                    "description": "Bij bevestiging van een import verplicht. Eén regel per contact-ID in dezelfde volgorde, inclusief herhalingen. Bij een afwijking opnieuw controleren."
                   }
                 },
                 "required": [
@@ -507,6 +551,25 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Gecontroleerde regels verwerkt. Zonder rows blijft het antwoord 204.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "added": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "added"
+                  ]
+                }
+              }
+            }
+          },
           "204": {
             "description": "Geslaagd"
           },
@@ -947,6 +1010,12 @@
                     },
                     "canProject": {
                       "type": "boolean"
+                    },
+                    "plannedTotal": {
+                      "type": "integer",
+                      "nullable": true,
+                      "minimum": 0,
+                      "description": "Actieve deelnemers in het project op de gevraagde dag, vóór zoek- en appfilters. Geen registratie van feitelijke aanwezigheid."
                     }
                   }
                 }
@@ -1148,6 +1217,12 @@
                         },
                         "name": {
                           "type": "string"
+                        },
+                        "line": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 2097152,
+                          "description": "Oorspronkelijk regelnummer in het bestand"
                         }
                       }
                     },
@@ -1193,7 +1268,8 @@
                               "new",
                               "existing",
                               "duplicate",
-                              "invalid"
+                              "invalid",
+                              "conflict"
                             ]
                           },
                           "matches": {
@@ -1210,6 +1286,15 @@
                                 }
                               }
                             }
+                          },
+                          "line": {
+                            "type": "integer",
+                            "nullable": true,
+                            "minimum": 1
+                          },
+                          "sourceName": {
+                            "type": "string",
+                            "description": "Ingevoerde naam vóór de vergelijking met Connect"
                           }
                         }
                       }
@@ -1287,6 +1372,28 @@
                       "type": "string"
                     },
                     "maxItems": 50
+                  },
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "contactId": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "line": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 2097152,
+                          "description": "Oorspronkelijk regelnummer in het bestand"
+                        }
+                      }
+                    },
+                    "maxItems": 500,
+                    "description": "Bij bevestiging van een import verplicht. Eén regel per contact-ID in dezelfde volgorde, inclusief herhalingen. Bij een afwijking opnieuw controleren."
                   }
                 },
                 "required": [
@@ -1298,6 +1405,25 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Gecontroleerde regels verwerkt. Zonder rows blijft het antwoord 204.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "added": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "added"
+                  ]
+                }
+              }
+            }
+          },
           "204": {
             "description": "Geslaagd"
           },
@@ -3042,6 +3168,126 @@
           },
           "404": {
             "description": "Niet beschikbaar voor deze organisatie",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ongeldige invoer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organisations/{organisation}/projects/{project}/period-check": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Organisation"
+        },
+        {
+          "$ref": "#/components/parameters/Project"
+        }
+      ],
+      "post": {
+        "operationId": "projects.records.period",
+        "summary": "Controleer de voorgestelde projectperiode zonder wijzigingen op te slaan",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "starts_on": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "ends_on": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "starts_on",
+                  "ends_on"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Eventuele conflicten met actieve deelnemers. Namen vereisen Crew-leesrecht.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "canRead": {
+                      "type": "boolean"
+                    },
+                    "errors": {
+                      "type": "object",
+                      "properties": {
+                        "starts_on": {
+                          "type": "string"
+                        },
+                        "ends_on": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "canRead",
+                    "errors"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Geldige authenticatie vereist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Toegang geweigerd",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organisatie of record niet beschikbaar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Verouderde versie of ongeldige archiefstatus",
             "content": {
               "application/problem+json": {
                 "schema": {

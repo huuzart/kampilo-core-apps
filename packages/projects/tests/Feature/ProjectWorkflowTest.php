@@ -244,6 +244,71 @@ final class ProjectWorkflowTest extends TestCase
         }
     }
 
+    public function test_period_check_is_read_only_scoped_and_hides_names_without_crew_access(): void
+    {
+        [$url, $project, $input] = $this->scheduledCrew();
+        $check = $url.'/period-check';
+        $dates = ['starts_on' => '2027-07-21', 'ends_on' => '2027-07-30'];
+        $this->postJson($check, $dates)->assertOk()->assertJsonPath('canRead', true)->assertSee('Noor Voorbeeld');
+        $this->postJson($check, ['starts_on' => '2027-07-20', 'ends_on' => '2027-07-21'])
+            ->assertOk()->assertJsonMissingPath('errors.starts_on')->assertJsonMissingPath('errors.ends_on');
+        $manager = User::factory()->create();
+        $this->grant($manager, $this->organisation, [ProjectRecords::READ, ProjectRecords::MANAGE]);
+        $this->actingAs($manager)->postJson($check, $dates)->assertOk()->assertJsonPath('canRead', false)
+            ->assertJsonStructure(['errors' => ['starts_on']])->assertDontSee('Noor');
+        $this->patchJson($url, $dates + $input + ['version' => 1])->assertUnprocessable()->assertDontSee('Noor');
+        $reader = User::factory()->create();
+        $this->grant($reader, $this->organisation, [ProjectRecords::READ]);
+        $this->actingAs($reader)->postJson($check, $dates)->assertForbidden()->assertDontSee('Noor');
+        $this->assertDatabaseHas('projects', ['public_id' => $project, 'version' => 1, 'starts_on' => '2027-07-17']);
+    }
+
+    public function test_crew_rejects_a_second_period_change_with_a_stale_version(): void
+    {
+        [$url, $project] = $this->scheduledCrew();
+        $id = DB::table('project_crew')->where('project_id', $project)->whereNull('ends_on')->value('public_id');
+        $period = $url.'/crew/participants/'.$id.'/period';
+        $this->patchJson($period, ['startsOn' => '2027-07-22', 'endsOn' => null, 'version' => 1])->assertNoContent();
+        $this->patchJson($period, ['startsOn' => '2027-07-23', 'endsOn' => '2027-07-24', 'version' => 1])->assertConflict();
+        $this->assertDatabaseHas('project_crew', ['public_id' => $id, 'version' => 2, 'starts_on' => '2027-07-22', 'ends_on' => null]);
+    }
+
+    public function test_crew_corrections_and_overlapping_lists_keep_one_participant_per_person(): void
+    {
+        [$url] = $this->crewProject();
+        $rows = [];
+        for ($i = 1; $i <= 100; $i++) {
+            $rows[] = ['line' => $i + 1, 'contactId' => $this->person('Persoon'.$i), 'name' => 'Persoon'.$i.' Voorbeeld'];
+        }
+        $mixed = [$rows[0], $rows[1], $rows[2], ['line' => 5, 'contactId' => $rows[0]['contactId']],
+            ['line' => 6, 'contactId' => $rows[1]['contactId']], ['line' => 7, 'name' => 'Onbekend'], ['line' => 9, 'contactId' => 'onjuist']];
+        $this->postJson($url.'/crew/preview', ['rows' => $mixed, 'apps' => []])->assertOk()
+            ->assertJsonPath('rows.5.status', 'invalid')->assertJsonPath('rows.6.status', 'invalid')->assertJsonPath('rows.6.line', 9);
+        foreach ([[array_slice($mixed, 0, 5), 3, 2, 0], [$rows, 97, 0, 3]] as [$batch, $new, $duplicates, $existing]) {
+            $data = ['rows' => $batch, 'apps' => []];
+            $preview = $this->postJson($url.'/crew/preview', $data)->assertOk()->json('rows');
+            $counts = array_count_values(array_column($preview, 'status'));
+            $this->assertSame($new, $counts['new'] ?? 0);
+            $this->assertSame($duplicates, $counts['duplicate'] ?? 0);
+            $this->assertSame($existing, $counts['existing'] ?? 0);
+            $data['contacts'] = array_column($batch, 'contactId');
+            $this->postJson($url.'/crew/participants', $data)->assertOk()->assertJsonPath('added', $new);
+            $this->postJson($url.'/crew/participants', $data)->assertOk()->assertJsonPath('added', 0);
+        }
+        $this->assertDatabaseCount('project_crew', 100);
+        $seen = [];
+        $cursor = null;
+        for ($page = 1; $page <= 4; $page++) {
+            $props = $this->get($url.'/crew'.($cursor ? '?after='.$cursor : ''))->assertOk()->inertiaProps();
+            $this->assertSame(100, $props['total']);
+            $this->assertCount(25, $props['items']);
+            $seen = array_merge($seen, array_column($props['items'], 'contactId'));
+            $cursor = $props['next'];
+        }
+        $this->assertNull($cursor);
+        $this->assertEqualsCanonicalizing(array_column($rows, 'contactId'), $seen);
+    }
+
     private function tenant(string $name): Organisation
     {
         $tenant = Organisation::query()->create(['name' => $name]);

@@ -34,6 +34,7 @@
         "projects.records.show",
         "projects.records.create",
         "projects.records.update",
+        "projects.records.period",
         "projects.records.apps",
         "projects.records.archive",
         "projects.records.reactivate",

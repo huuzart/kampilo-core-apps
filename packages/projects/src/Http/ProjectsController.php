@@ -72,6 +72,14 @@ final class ProjectsController
         return $this->write($request, fn (): string => $this->records->create($this->context($request), $this->input($request)), status: 201);
     }
 
+    public function checkPeriod(Request $request, string $organisation, string $project): JsonResponse
+    {
+        $result = $this->records->checkPeriod($this->context($request), $project, $this->input($request));
+        $result['errors'] = (object) $result['errors'];
+
+        return response()->json($result)->header('Cache-Control', 'private, no-store');
+    }
+
     public function update(Request $request, string $organisation, string $project): JsonResponse|RedirectResponse
     {
         return $this->modify($request, $project, function (ExecutionContext $context, int $version) use ($request, $project): void {

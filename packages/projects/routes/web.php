@@ -15,6 +15,7 @@ Route::middleware(['web', 'kampilo.web'])->prefix('organisations/{organisation}/
     Route::patch('/configuration/types/{type}', [ProjectsController::class, 'updateType'])->whereUuid('type')->name('update-type');
     Route::get('/{project}', [ProjectsController::class, 'show'])->whereUuid('project')->name('show');
     Route::get('/{project}/edit', [ProjectsController::class, 'edit'])->whereUuid('project')->name('edit');
+    Route::post('/{project}/period-check', [ProjectsController::class, 'checkPeriod'])->whereUuid('project')->name('period-check');
     Route::patch('/{project}', [ProjectsController::class, 'update'])->whereUuid('project')->name('update');
     Route::get('/{project}/apps', [ProjectsController::class, 'apps'])->whereUuid('project')->name('apps');
     Route::patch('/{project}/apps', [ProjectsController::class, 'updateApps'])->whereUuid('project')->name('update-apps');

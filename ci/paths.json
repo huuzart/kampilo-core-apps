@@ -125,6 +125,8 @@
   "packages/projects/routes/web.php",
   "packages/projects/src/Crew.php",
   "packages/projects/src/CrewAccess.php",
+  "packages/projects/src/CrewImport.php",
+  "packages/projects/src/CrewPeriods.php",
   "packages/projects/src/CrewSelection.php",
   "packages/projects/src/Http/CrewController.php",
   "packages/projects/src/Http/ProjectRolesController.php",

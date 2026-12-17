@@ -1,13 +1,17 @@
-type ImportRow = { contactId?: string; name?: string };
+export type ImportRow = { line: number; contactId?: string; name?: string };
 
 const maxBytes = 2 * 1024 * 1024;
 const invalid = () =>
   new Error("Gebruik een geldig CSV- of XLSX-bestand met de kolom Naam of Contact-ID.");
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
-function csv(text: string): string[][] {
+type SourceLine = { line: number; cells: string[] };
+
+function csv(text: string): SourceLine[] {
   const delimiter = text.split(/\r?\n/, 1)[0].includes(";") ? ";" : ",";
-  const rows: string[][] = [];
+  const rows: SourceLine[] = [];
+  let line = 1;
+  let start = 1;
   let row: string[] = [];
   let value = "";
   let quoted = false;
@@ -24,11 +28,13 @@ function csv(text: string): string[][] {
       row.push(value.trim());
       value = "";
       if (char !== delimiter) {
-        if (row.some(Boolean)) rows.push(row);
+        if (row.some((cell) => cell.trim())) rows.push({ line: start, cells: row });
+        start = ++line;
         row = [];
         if (char === "\r" && text[index + 1] === "\n") index++;
       }
     } else {
+      if (char === "\n" || (char === "\r" && text[index + 1] !== "\n")) line++;
       value += char;
     }
   }
@@ -50,7 +56,7 @@ function elements(root: Document | Element, tag: string) {
   return Array.from(root.getElementsByTagNameNS("*", tag));
 }
 
-async function xlsx(data: ArrayBuffer): Promise<string[][]> {
+async function xlsx(data: ArrayBuffer): Promise<SourceLine[]> {
   const view = new DataView(data);
   const bytes = new Uint8Array(data);
   const u16 = (offset: number) => view.getUint16(offset, true);
@@ -130,9 +136,12 @@ async function xlsx(data: ArrayBuffer): Promise<string[][]> {
       )
     : [];
   const rows = elements(worksheet, "row");
-  if (rows.length > 501) throw new Error("Importeer maximaal 500 personen per bestand.");
-
-  return rows.map((row) => {
+  let previous = 0;
+  return rows.flatMap((row): SourceLine[] => {
+    const line = Number(row.getAttribute("r") ?? previous + 1);
+    if (!Number.isSafeInteger(line) || line <= previous || line > 1048576) throw invalid();
+    previous = line;
+    let formula = false;
     const result: string[] = [];
     for (const cell of elements(row, "c")) {
       const column = cell.getAttribute("r")?.match(/^[A-Z]+/)?.[0];
@@ -141,26 +150,29 @@ async function xlsx(data: ArrayBuffer): Promise<string[][]> {
         [...column].reduce((value, char) => value * 26 + char.charCodeAt(0) - 64, 0) - 1;
       const value = elements(cell, "v")[0]?.textContent ?? "";
       const type = cell.getAttribute("t");
-      result[index] =
-        elements(cell, "f").length > 0
-          ? ""
-          : type === "s"
-            ? (shared[Number(value)] ?? "")
-            : type === "inlineStr"
-              ? elements(cell, "t")
-                  .map((part) => part.textContent ?? "")
-                  .join("")
-              : value;
+      if (elements(cell, "f").length > 0) {
+        formula = true;
+        continue;
+      }
+      result[index] = type === "s"
+        ? (shared[Number(value)] ?? "")
+        : type === "inlineStr"
+          ? elements(cell, "t")
+              .map((part) => part.textContent ?? "")
+              .join("")
+          : value;
     }
 
-    return result;
+    // Ignore truly empty worksheet rows. Never turn a formula into an identity.
+    if (formula) return [{ line, cells: [] }];
+    return result.some((cell) => cell.trim()) ? [{ line, cells: result }] : [];
   });
 }
 
 export async function parseCrewImport(file: File): Promise<ImportRow[]> {
   if (file.size > maxBytes) throw new Error("Kies een bestand van maximaal 2 MB.");
   const data = await file.arrayBuffer();
-  let rows: string[][];
+  let rows: SourceLine[];
   if (/\.xlsx$/i.test(file.name)) {
     rows = await xlsx(data).catch((error: unknown) => {
       throw error instanceof RangeError ? invalid() : error;
@@ -170,7 +182,7 @@ export async function parseCrewImport(file: File): Promise<ImportRow[]> {
   } else {
     throw invalid();
   }
-  const header = (rows.shift() ?? []).map((name) =>
+  const header = (rows.shift()?.cells ?? []).map((name) =>
     name
       .trim()
       .toLowerCase()
@@ -184,7 +196,8 @@ export async function parseCrewImport(file: File): Promise<ImportRow[]> {
   if (rows.length < 1 || rows.length > 500)
     throw new Error("Importeer 1 tot 500 personen per bestand.");
 
-  return rows.map((row) => ({
+  return rows.map(({ line, cells: row }) => ({
+    line,
     contactId: row[id]?.trim() || undefined,
     name:
       row[name]?.trim() || [row[first], row[last]].filter(Boolean).join(" ").trim() || undefined,

@@ -2,7 +2,6 @@
 
 namespace Kampilo\Projects;
 
-use Illuminate\Support\Str;
 use Kampilo\Contracts\Authorization;
 use Kampilo\Contracts\ContactDirectory;
 use Kampilo\Contracts\ContactRef;
@@ -16,6 +15,7 @@ final class CrewSelection
     public function __construct(
         private ContactDirectory $directory,
         private ContactSelection $contacts,
+        private CrewImport $import,
         private Authorization $authorization,
         private CrewAccess $access,
         private Crew $crew,
@@ -78,46 +78,17 @@ final class CrewSelection
     }
 
     /**
-     * @param list<array{contactId?:?string,name?:?string}> $rows
+     * @param list<array{contactId?:?string,name?:?string,line?:int}> $rows
      * @param list<string> $apps
-     * @return list<array{row:int,status:string,name:string,contactId:?string,matches:list<array{id:string,name:string}>}>
+     * @return list<array{row:int,line:?int,sourceName:string,status:string,name:string,contactId:?string,matches:list<array{id:string,name:string}>}>
      */
     public function preview(ExecutionContext $context, ProjectRef $project, string $source, array $rows, array $apps): array
     {
         $this->authorization->require($context, 'core', 'core.contacts.lookup');
         $this->crew->checkAppSelection($context, $project, $source, $apps);
-        $ids = array_values(array_filter(array_column($rows, 'contactId'), static fn (?string $id): bool => $id !== null && Str::isUuid($id)));
-        $references = $this->contacts->people($context, array_map(mb_strtolower(...), $ids));
         $existing = array_flip($this->crew->rows($context, $project->id)->pluck('contact_id')->all());
-        $seen = [];
-        $result = [];
-        $byName = [];
-        foreach ($rows as $offset => $row) {
-            $id = mb_strtolower($row['contactId'] ?? '');
-            $name = trim($row['name'] ?? '');
-            $options = [];
-            $contact = null;
-            if ($id !== '') {
-                $contact = $references[$id] ?? null;
-            } elseif ($name !== '') {
-                $key = mb_strtolower($name);
-                $matches = $byName[$key] ??= $this->contacts->matches($context, $name);
-                if (count($matches) === 1) {
-                    $contact = $matches[0];
-                } else {
-                    $options = array_map($this->card(...), $matches);
-                }
-            }
-            $status = 'invalid';
-            if ($contact !== null) {
-                $status = isset($seen[$contact->id]) ? 'duplicate' : (isset($existing[$contact->id]) ? 'existing' : 'new');
-                $seen[$contact->id] = true;
-            }
-            $result[] = ['row' => $offset + 1, 'status' => $status, 'name' => $contact?->label() ?? $name,
-                'contactId' => $contact?->id, 'matches' => $options];
-        }
 
-        return $result;
+        return $this->import->resolve($context, $rows, $existing);
     }
 
     /** @return array{id:string,name:string} */
