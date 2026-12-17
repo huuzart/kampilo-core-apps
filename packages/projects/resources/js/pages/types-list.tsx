@@ -32,11 +32,6 @@ export default function ProjectTypes({
                 )
             }
         >
-            <div>
-                <Button variant="ghost" asChild>
-                    <Link href={base}>Alle projecten</Link>
-                </Button>
-            </div>
             <Card>
                 <CardContent>
                     {types.length > 0 ? (

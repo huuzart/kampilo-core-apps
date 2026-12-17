@@ -40,19 +40,6 @@ export default function ProjectTeam({
             title={`${project.name} · Team & toegang`}
             help="Hier zie je de toegekende projectrollen. Kies Wijzigen om een toegestane wijziging in de werkapp uit te voeren."
         >
-            <nav aria-label="Projectfiche" className="flex flex-wrap gap-2">
-                <Button variant="ghost" asChild>
-                    <Link href={href}>Overzicht</Link>
-                </Button>
-                <Button variant="ghost" asChild>
-                    <Link href={`${href}/apps`}>Apps</Link>
-                </Button>
-                <Button variant="secondary" asChild>
-                    <Link href={`${href}/team`} aria-current="page">
-                        Team & toegang
-                    </Link>
-                </Button>
-            </nav>
             {roleManagement.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                     {roleManagement.map(({ app, href }) => (

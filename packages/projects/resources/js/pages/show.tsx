@@ -44,7 +44,6 @@ function ProjectDetailPage({
         ],
         ['Locatie', project.location],
         ['Leeftijdsgroep', project.age_group],
-        ['Project-ID', project.public_id],
     ];
     const appError = Object.entries(apps.errors).find(([key]) =>
         key.startsWith('app_ids'),
@@ -56,7 +55,7 @@ function ProjectDetailPage({
             help={
                 tab === 'apps'
                     ? 'Vink aan welke apps voor dit project gepland zijn en sla je keuze op.'
-                    : 'Bekijk de gegevens van dit project. Op het tabblad Apps beheer je welke apps gepland zijn.'
+                    : 'Bekijk de gegevens van dit project. Kies Projectbeheer en dan Apps om de geplande apps te bekijken.'
             }
             action={
                 canEdit && (
@@ -67,40 +66,6 @@ function ProjectDetailPage({
             }
         >
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <nav aria-label="Projectfiche" className="flex flex-wrap gap-2">
-                    <Button variant="ghost" asChild>
-                        <Link href={base}>Alle projecten</Link>
-                    </Button>
-                    <Button
-                        variant={tab === 'overview' ? 'secondary' : 'ghost'}
-                        asChild
-                    >
-                        <Link
-                            href={href}
-                            aria-current={
-                                tab === 'overview' ? 'page' : undefined
-                            }
-                        >
-                            Overzicht
-                        </Link>
-                    </Button>
-                    <Button
-                        variant={tab === 'apps' ? 'secondary' : 'ghost'}
-                        asChild
-                    >
-                        <Link
-                            href={`${href}/apps`}
-                            aria-current={tab === 'apps' ? 'page' : undefined}
-                        >
-                            Apps
-                        </Link>
-                    </Button>
-                    {permissions.manage && (
-                        <Button variant="ghost" asChild>
-                            <Link href={`${href}/team`}>Team & toegang</Link>
-                        </Button>
-                    )}
-                </nav>
                 <StatusPill>
                     {project.archived
                         ? 'Gearchiveerd'

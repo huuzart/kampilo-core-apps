@@ -88,7 +88,7 @@ final class Workspace implements ProjectWorkspace
         $destinations = $project === null || $project->archived ? [] : $this->destinations($context, $app, $project->id, $route);
         if ($project !== null && $project->archived && $app->crew !== null
             && $this->crew->permits(fn () => $this->crew->open($context, $project->id, $app->slug))) {
-            $destinations[] = $this->link('Crew', $this->crewUrl($context, $project->id, $app->slug), $route === 'project-workspace.crew') + ['group' => 'work'];
+            $destinations[] = $this->link('Crew', $this->crewUrl($context, $project->id, $app->slug), $route === 'project-workspace.crew') + ['group' => isset($app->menuGroups['planning']) ? 'planning' : 'work'];
         }
         if ($project === null || $destinations !== []) {
             $links[] = $this->link($project === null ? 'Projecten' : 'Overzicht', $home,
@@ -162,14 +162,31 @@ final class Workspace implements ProjectWorkspace
             }
         }
 
+        $links = [];
+        $sections = [['label' => 'Projecten', 'items' => [
+            $this->link('Alle projecten', $index, $route === 'projects.index' && ! $archive),
+            $this->link('Archief', route('projects.index', $parameters + ['view' => 'archive'], false), $route === 'projects.index' && $archive),
+        ]]];
+        $home = null;
+        if ($project !== null) {
+            $projectParameters = $parameters + ['project' => $project->id];
+            $home = route('projects.show', $projectParameters, false);
+            $links[] = $this->link('Overzicht', $home, $route === 'projects.show');
+            if ($this->crew->permits(fn () => $this->crew->open($context, $project->id, CrewAccess::KOMPAS))) {
+                $links[] = $this->link('Crew', $this->crewUrl($context, $project->id, CrewAccess::KOMPAS), $route === 'projects.crew');
+            }
+            $management = [$this->link('Apps', route('projects.apps', $projectParameters, false), $route === 'projects.apps')];
+            if ($this->authorization->allows($context, ProjectRecords::APP, ProjectRecords::MANAGE)) {
+                $management[] = $this->link('Team & toegang', route('project-roles.web.team', $projectParameters, false), $route === 'project-roles.web.team');
+            }
+            $sections[] = ['label' => 'Projectbeheer', 'items' => $management];
+        }
+
         return [
             'name' => 'Kompas',
-            'projectHome' => $project === null ? null : route('projects.show', $parameters + ['project' => $project->id], false),
-            'links' => [$this->link('Projectoverzicht', $index, $route === 'projects.index' && ! $archive),
-                $this->link('Archief', route('projects.index', $parameters + ['view' => 'archive'], false), $route === 'projects.index' && $archive),
-                ...($project !== null && $this->crew->permits(fn () => $this->crew->open($context, $project->id, CrewAccess::KOMPAS))
-                    ? [$this->link('Crew', $this->crewUrl($context, $project->id, CrewAccess::KOMPAS), $route === 'projects.crew')] : []),
-            ],
+            'projectHome' => $home,
+            'links' => $links,
+            'sections' => $sections,
             'configuration' => [$this->link('Projectsoorten', route('projects.types', $parameters, false), in_array($route, ['projects.types', 'projects.create-type', 'projects.edit-type'], true))],
             'reports' => [],
             ...$this->selection($context, $project, $switches, $index),
@@ -242,7 +259,7 @@ final class Workspace implements ProjectWorkspace
 
         if ($app->crew !== null && $this->allowedProject($context, $app, $project, $app->crew['read']) !== null) {
             $links[] = $this->link('Crew', $this->crewUrl($context, $project, $app->slug), $currentRoute === 'project-workspace.crew')
-                + ['group' => 'work'];
+                + ['group' => isset($app->menuGroups['planning']) ? 'planning' : 'work'];
         }
 
         return $links;

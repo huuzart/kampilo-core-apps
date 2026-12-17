@@ -110,6 +110,9 @@ final class ProjectRolesTest extends TestCase
         $this->get($roles)->assertInertia(fn (Assert $page) => $page->component('projects/project-roles')->where('configuration.project.name', 'Zomerkamp'));
         $this->put($roles, ['kind' => 'user', 'subject' => $this->dirkSubject, 'role' => 'planner', 'version' => 0])->assertRedirect();
         $this->get($base.'/projects/'.$this->summer.'/team')->assertInertia(fn (Assert $page) => $page->component('projects/team')
+            ->where('appWorkspace.sections.1.label', 'Projectbeheer')
+            ->where('appWorkspace.sections.1.items.1.href', $base.'/projects/'.$this->summer.'/team')
+            ->where('appWorkspace.sections.1.items.1.current', true)
             ->where('assignments.0.subjectLabel', 'Dirk')->where('assignments.0.editUrl', $roles.'?kind=user&subject='.$this->dirkSubject));
 
         $this->actingAs($this->dirk);
@@ -150,6 +153,9 @@ final class ProjectRolesTest extends TestCase
 
         $this->get($base.'/projects/'.$this->summer.'/apps')->assertInertia(fn (Assert $page) => $page->component('projects/show')
             ->where('appWorkspace.project.id', $this->summer)->has('appWorkspace.projectApps', 1)->where('appWorkspace.projectApps.0.href', $summer)
+            ->where('appWorkspace.links.0.href', $base.'/projects/'.$this->summer)
+            ->where('appWorkspace.sections.0.items.0.href', $base.'/projects')
+            ->has('appWorkspace.sections.1.items', 1)->where('appWorkspace.sections.1.items.0.current', true)
             ->where('appWorkspace.configuration.0.href', $base.'/projects/configuration/types'));
         $this->get($base.'/projects/configuration/types')->assertInertia(fn (Assert $page) => $page->component('projects/types-list')
             ->where('appWorkspace.configuration.0.current', true));

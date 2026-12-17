@@ -37,7 +37,7 @@ export default function ProjectWorkspace({
                             'Kies een project om de beschikbare onderdelen van deze app te openen.',
                         steps: [
                             'Gebruik Project wisselen bovenaan om naar een ander project te gaan.',
-                            'Open een beschikbare werkapp via Apps in dit project.',
+                            'Via Werkapps open je een andere beschikbare app voor dit project.',
                         ],
                         access: 'De projectkiezer toont projecten waarvoor je in deze app een onderdeel mag openen.',
                     }}

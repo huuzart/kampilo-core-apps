@@ -83,7 +83,7 @@ test('the app toolbar opens anchored menus in a separate layer and keeps the per
         name: 'Proviand', links: [link('Overzicht', '/organisations/example/kitchen')],
         configuration: [link('Rollen & rechten', config)], reports: [link('Aantallen per maaltijd', href, true)],
         sections: [
-            { label: 'Planning', items: [link('Eters', '/day'), link('Menu', '/menu'), link('Recepten', '/recipes?project=summer')] },
+            { label: 'Planning', items: [link('Eters', '/day'), link('Menu', '/menu'), link('Crew', '/crew'), link('Recepten', '/recipes?project=summer')] },
             { label: 'Aankopen', items: [link('Aankooplijst', '/purchases'), link('Standaardaankopen', '/purchases/standards')] },
             { label: 'Rapportages', items: [link('Aantallen per maaltijd', href, true)] },
             { label: 'Onbeschikbaar', items: [] },
@@ -96,8 +96,8 @@ test('the app toolbar opens anchored menus in a separate layer and keeps the per
     await act(async () => root.render(React.createElement(AppWorkspaceMenu, { menu })));
 
     const triggers = Array.from(toolbar.querySelectorAll('button'));
-    assert.deepEqual(triggers.map((button) => button.textContent), ['Planning', 'Aankopen', 'Rapportages', 'Configuratie', 'Project wisselen']);
-    const [planning, purchases, reports, configuration, projects] = triggers;
+    assert.deepEqual(triggers.map((button) => button.textContent), ['Project wisselen', 'Planning', 'Aankopen', 'Rapportages', 'Werkapps', 'Configuratie']);
+    const [projects, planning, purchases, reports, apps, configuration] = triggers;
     const openMenu = () => document.querySelector('[role="menu"]');
     const press = async (target, key) => act(async () => {
         target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key }));
@@ -106,10 +106,13 @@ test('the app toolbar opens anchored menus in a separate layer and keeps the per
     assert.equal(reports.getAttribute('aria-expanded'), 'false');
     assert.match(reports.className, /bg-primary-subtle/);
     assert.equal(toolbar.querySelector('strong').textContent, 'Zomerkamp');
-    assert.ok(toolbar.querySelector('nav[aria-label="Apps in dit project"] a'));
+    assert.equal(toolbar.querySelector('nav').getAttribute('aria-label'), 'Project wisselen');
+    await press(apps, 'ArrowDown');
+    assert.equal(openMenu().querySelector('a').getAttribute('href'), menu.projectApps[0].href);
+    await press(openMenu(), 'Escape');
 
     await press(planning, 'ArrowDown');
-    assert.deepEqual([...openMenu().querySelectorAll('a')].map((item) => item.textContent), ['Eters', 'Menu', 'Recepten']);
+    assert.deepEqual([...openMenu().querySelectorAll('a')].map((item) => item.textContent), ['Eters', 'Menu', 'Crew', 'Recepten']);
     await press(openMenu(), 'Escape');
     await press(purchases, 'ArrowDown');
     assert.deepEqual([...openMenu().querySelectorAll('a')].map((item) => item.textContent), ['Aankooplijst', 'Standaardaankopen']);

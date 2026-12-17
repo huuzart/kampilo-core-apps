@@ -747,11 +747,14 @@ final class KitchenTest extends TestCase
         $this->actingAs($this->admin)->get($firstWeb.'/standards')->assertInertia(fn (Assert $page) => $page
             ->component('kitchen/purchases')->where('mode', 'standards')->where('project.id', $this->project)
             ->where('appWorkspace.sections.0.label', 'Planning')->where('appWorkspace.sections.0.items.0.label', 'Eters')
-            ->where('appWorkspace.sections.0.items.1.label', 'Menu')->where('appWorkspace.sections.0.items.2.href', $recipes)
+            ->where('appWorkspace.sections.0.items.1.label', 'Menu')
+            ->has('appWorkspace.links', 1)->where('appWorkspace.sections.0.items.2.label', 'Crew')
+            ->where('appWorkspace.sections.0.items.2.href', $web.'/projects/'.$this->project.'/crew')
+            ->where('appWorkspace.sections.0.items.3.href', $recipes)
             ->where('appWorkspace.sections.1.label', 'Aankopen')->where('appWorkspace.sections.1.items.0.href', $firstWeb)
             ->where('appWorkspace.sections.1.items.1.current', true)->where('appWorkspace.sections.2.label', 'Rapportages'));
         $this->get($recipes)->assertInertia(fn (Assert $page) => $page->component('kitchen/recipes')
-            ->where('appWorkspace.project.id', $this->project)->where('appWorkspace.sections.0.items.2.current', true));
+            ->where('appWorkspace.project.id', $this->project)->where('appWorkspace.sections.0.items.3.current', true));
         $this->get($web.'/configuration/purchase-standards')->assertRedirect($web.'/projects');
     }
 
