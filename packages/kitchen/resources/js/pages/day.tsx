@@ -293,6 +293,8 @@ export default function Day(props: Props) {
         menuView && menuDate && menuTime
             ? { menuView, menuDate, menuTime }
             : null;
+    const [selectedDate, setSelectedDate] = useState(date ?? menuDate ?? days[0]?.date);
+    const displayedDate = days.some((day) => day.date === selectedDate) ? selectedDate : days[0]?.date;
     const [blocked, setBlocked] = useState(false);
     const [breakdown, setBreakdown] = useState<MealBreakdown | null>(null);
     const loseAccess = useCallback(() => setBlocked(true), []);
@@ -351,6 +353,12 @@ export default function Day(props: Props) {
                             Kompas.
                         </p>
                     ) : (
+                        <div className="grid min-w-0 gap-3">
+                        {days.length > 1 && <label className="grid gap-1 text-sm font-semibold md:hidden print:hidden">Kampdag
+                            <select className={selectClass} value={displayedDate} onChange={(e) => setSelectedDate(e.target.value)}>
+                                {days.map((day) => <option value={day.date} key={day.date}>{dayLabel.format(new Date(day.date))}</option>)}
+                            </select>
+                        </label>}
                         <div className="min-w-0 rounded-lg border border-black bg-card md:max-h-[80dvh] md:overflow-auto dark:border-neutral-400">
                             <table className="block w-full border-separate border-spacing-0 text-sm md:table md:min-w-[68rem] md:table-fixed">
                                 <caption className="sr-only">
@@ -381,7 +389,7 @@ export default function Day(props: Props) {
                                     {days.map((day) => (
                                         <tr
                                             key={day.date}
-                                            className="block border-t border-black first:border-t-0 md:table-row md:border-t-0 md:even:bg-muted/40 md:focus-within:bg-muted md:hover:bg-muted dark:border-neutral-400"
+                                            className={(day.date === displayedDate ? 'block ' : 'hidden ') + 'border-t border-black first:border-t-0 md:table-row md:border-t-0 md:even:bg-muted/40 md:focus-within:bg-muted md:hover:bg-muted dark:border-neutral-400 print:table-row'}
                                         >
                                             <th
                                                 scope="row"
@@ -447,6 +455,7 @@ export default function Day(props: Props) {
                                 </tbody>
                             </table>
                         </div>
+                        </div>
                     )}
                     {breakdown && (
                         <MealPortionsDialog
@@ -465,6 +474,7 @@ export default function Day(props: Props) {
                             onClose={() =>
                                 router.visit(base + calendarQuery, {
                                     preserveScroll: true,
+                                    preserveState: true,
                                     replace: true,
                                 })
                             }

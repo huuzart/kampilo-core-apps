@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
@@ -8,7 +10,16 @@ const ts = require('typescript');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const tag = name => ({ asChild, variant, preserveScroll, ...props }) => React.createElement(name, props);
+const icons = await import(pathToFileURL(join(dirname(require.resolve('lucide-react/package.json')), 'dist/esm/lucide-react.js')));
+const overview = {};
+const overviewFile = new URL('../../packages/ui/src/components/module-overview.tsx', import.meta.url);
+const overviewCode = ts.transpileModule(readFileSync(overviewFile, 'utf8'), {
+    compilerOptions: { jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+});
+new Function('require', 'exports', overviewCode.outputText)((name) => name === 'lucide-react' ? icons : require(name), overview);
 const views = {
+    'lucide-react': icons,
+    '@kampilo/ui/components/module-overview': overview,
     '@inertiajs/react': { Link: tag('a'), Head: tag('title') },
     '@kampilo/ui': {},
     '@kampilo/ui/components/button': { Button: tag('button') },
@@ -36,7 +47,8 @@ test('Proviand disables unavailable days and links to the next project day', () 
         date: '2026-04-10', min: '2026-04-10', max: '2026-04-11', previous: null, next: '2026-04-11',
         href: date => '/day/' + date, onDate: () => {},
     }));
-    assert.match(html, /disabled=""[^>]*>Vorige dag/);
+    assert.match(html, /<button[^>]*disabled=""[^>]*>[^]*?<span[^>]*>Vorige dag<\/span><\/button>/);
+    assert.match(html, /aria-label="Volgende dag"/);
     assert.match(html, /href="\/day\/2026-04-11"/);
     assert.match(html, /aria-label="Projectdag"/);
 });
@@ -286,4 +298,145 @@ test('Proviand prints only reauthorised people grouped by dish id and refuses in
         { sheet: { ...sheet, dishes: [{ ...dishes[0], portions: 1 }, dishes[1]] } },
     ]) assert.equal(confirmedGroups(meal, { ...fresh, ...changed }, ['a']), null);
     for (const keys of [[], ['a', 'a'], ['a', 'missing']]) assert.equal(confirmedGroups(meal, fresh, keys), null);
+});
+
+test('Moduleoverzicht en keuken houden grote groepen compact en tellen de volledige maaltijd', async (t) => {
+    const uiRequire = createRequire(new URL('../../packages/ui/package.json', import.meta.url));
+    const { JSDOM } = uiRequire('jsdom');
+    const dom = new JSDOM('<div id="root"></div>', { url: 'https://kampilo.test/' });
+    const restore = new Map();
+    for (const [name, value] of Object.entries({
+        window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true,
+    })) {
+        restore.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+        Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+    }
+    const { act, createElement: h } = React;
+    const container = document.getElementById('root');
+    const root = require('react-dom/client').createRoot(container);
+    t.after(async () => {
+        await act(async () => root.unmount());
+        dom.window.close();
+        for (const [name, descriptor] of restore) {
+            if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+            else delete globalThis[name];
+        }
+    });
+    const click = async (label) => {
+        const node = [...container.querySelectorAll('button')].find((b) =>
+            (b.getAttribute('aria-label') ?? b.textContent).trim() === label);
+        assert.ok(node && !node.disabled, label);
+        await act(async () => node.click());
+    };
+    const people = Array.from({ length: 72 }, (_, i) => ({
+        key: 'id' + i, name: 'Fictief ' + i, wishes: ['vegetarian'], needs: [],
+        mealChoice: 'vegi', conflicts: {}, changed: false,
+    }));
+    await act(async () => root.render(h(overview.ModuleList, {
+        label: 'Proef', items: people, size: 4,
+        all: { name: 'Alle', icon: icons.Users },
+        attention: { name: 'Open', icon: icons.Clock, matches: (p) => p.key === 'id71' },
+        ready: { name: 'Klaar', icon: icons.Check, matches: (p) => p.key !== 'id71' },
+    }, (rows) => h('ul', {}, rows.map((row) => h('li', { key: row.key }, row.name))))));
+    assert.equal(container.querySelectorAll('li').length, 4);
+    await click('Volgende · Proef · Alle');
+    assert.equal(container.querySelector('li').textContent, 'Fictief 4');
+    await click('Open · 1');
+    assert.equal(container.querySelector('li').textContent, 'Fictief 71');
+    await click('Alle · 72');
+    assert.equal(container.querySelector('li').textContent, 'Fictief 0');
+
+    const dish = { name: 'Linzen', id: 'bowl', portions: 72, fixed: null, group: 'vegi', course: 'main',
+        baseServings: 4, equipment: [], ingredients: [], preparation: 'Testrecept', recipeVersion: 1 };
+    const meal = { sheet: { total: 72, groups: { ordinary: 0, vegi: 72, needs: 0 }, dishes: [dish] },
+        people, confirmed: true, canSave: true, stamp: 'meal', version: 1,
+        assignments: people.map((p) => ({ key: p.key, dish: dish.id })) };
+    const plain = ({ children }) => h('div', {}, children);
+    const dialog = { Dialog: plain, DialogContent: plain, DialogTitle: plain, DialogDescription: plain };
+    const visits = [];
+    const { default: Menu } = load('kitchen/menu', {
+        '@inertiajs/react': { ...views['@inertiajs/react'], router: { replace: (params) => visits.push(params.url), on: () => () => {} } },
+        './service-plan': await import('../../apps/core/resources/js/composition-pages/kitchen/service-plan.ts'),
+        '@kampilo/ui/components/dialog': dialog, '@kampilo/ui/components/rich-text-viewer': {},
+        './day-navigation': { DayNavigation: () => null }, './diet-fields': {},
+        './kitchen-request': { kitchenRequest: async () => meal },
+        './shared': {
+            ...load('kitchen/shared', { '@kampilo/ui/components/dialog': dialog, './kitchen-request': {} }),
+            KitchenScreen: plain,
+        },
+    });
+    const props = { service: true, mode: 'cook', organisation: { id: 'org' },
+        project: { id: 'project', name: 'Test' }, date: '2027-07-12', times: { lunch: 'Lunch' }, time: 'lunch' };
+    await act(async () => root.render(h(Menu, props)));
+    assert.doesNotMatch(container.textContent, /Fictief/);
+    await click('Recept en bereiding · Linzen');
+    assert.match(container.textContent, /Testrecept/);
+    await click('Uitdelen');
+    assert.equal(container.querySelectorAll('input[type="checkbox"]').length, 4);
+    await act(async () => container.querySelector('input[type="checkbox"]').click());
+    await click('Wachtend · 71');
+    const names = [...container.querySelectorAll('h4')].map((node) => node.textContent);
+    assert.deepEqual(names, ['Fictief 1', 'Fictief 2', 'Fictief 3', 'Fictief 4']);
+    await click('Koken');
+    assert.match(container.textContent, /72 porties/);
+    assert.doesNotMatch(container.textContent, /Fictief|Wis filters/);
+    assert.ok(visits.every((url) => !/Fictief|id71/.test(url)));
+    assert.match(visits.at(-1), /mode=cook/);
+    await click('Voor wie? · 72 aparte porties');
+    assert.equal(container.querySelectorAll('h4').length, 4);
+    meal.people = null;
+    meal.confirmed = false;
+    await act(async () => root.render(h(Menu, { ...props, date: '2027-07-13' })));
+    assert.doesNotMatch(container.textContent, /Fictief|Uitdelen|Voor wie\?/);
+    assert.match(container.textContent, /anonieme keukenblad/);
+
+    const { default: Purchases } = load('kitchen/purchases', {
+        '@kampilo/ui/components/dialog': dialog,
+        './diet-fields': {}, './kitchen-request': {},
+        './quantity-input': await import('../../apps/core/resources/js/composition-pages/kitchen/quantity-input.ts'),
+        './shared': { kitchen: () => '/kitchen', KitchenScreen: plain, Feedback: () => null },
+    });
+    const article = { unit: 'g', version: 1, needed: 1000, stock: 0, pack: 1,
+        buy: null, bought: 1000, suggested: 1000, uses: [] };
+    const menuItems = [
+        { ...article, id: 'a', name: 'Rijst', needed: null, suggested: null },
+        { ...article, id: 'b', name: 'Pasta', bought: 500, buy: 500 },
+        ...Array.from({ length: 7 }, (_, i) => ({ ...article, id: 'test' + i, name: 'Artikel ' + i })),
+    ];
+    await act(async () => root.render(h(Purchases, {
+        ...props, mode: 'list', archived: false, canManage: false, units: ['g'], standards: [],
+        items: [{ ...article, id: 'c', name: 'Koffie' }], menuItems,
+    })));
+    const menuSection = container.querySelector('section[aria-labelledby="purchase-menu"]');
+    assert.equal(menuSection.querySelectorAll('button[aria-haspopup="dialog"]').length, 6);
+    await click('Open · 2');
+    const open = menuSection.querySelectorAll('button[aria-haspopup="dialog"]');
+    assert.equal(open.length, 2);
+    assert.match(open[0].textContent, /Rijst.*Te controleren/);
+    assert.match(open[1].textContent, /Pasta.*Plan nakijken.*tekort na aankoop/);
+    await act(async () => open[0].click());
+    assert.match(menuSection.querySelector('dl').textContent, /NodigOnbekend/);
+    assert.equal(menuSection.querySelectorAll('tbody tr').length, 9);
+    assert.equal(menuSection.querySelectorAll('table button').length, 0);
+    await click('Projectaankopen · 1');
+    assert.ok(menuSection.classList.contains('hidden'));
+    assert.equal(container.querySelector('section[aria-labelledby="purchase-project"]').classList.contains('hidden'), false);
+
+    const { default: Report } = load('kitchen/index', {
+        '@kampilo/ui/components/dialog': dialog,
+        '@kampilo/ui/components/card': { Card: plain, CardContent: plain },
+        './diet-fields': {},
+        './shared': { kitchen: () => '/kitchen', KitchenScreen: plain },
+    });
+    const report = { ...props, project: { ...props.project, archived: true },
+        counts: { total: 72, ordinary: 65, special: 7, vegi: 4, needs: 2, undecided: 1, expired: false } };
+    await act(async () => root.render(h(Report, report)));
+    await click('Speciale porties · 7');
+    assert.match(container.querySelector('dl').textContent, /Vegi4Allergieën en intoleranties2Keuze nog niet ingevuld1/);
+    assert.doesNotMatch(container.textContent, /Fictief/);
+    await act(async () => root.render(h(Report, { ...report, counts: {
+        total: 72, ordinary: null, special: null, vegi: null, needs: null, undecided: null, expired: true,
+    } })));
+    assert.match(container.querySelector('dl').textContent, /VegiOnbekend/);
+    assert.ok(container.querySelector('[aria-label="Speciale porties · onbekend"]'));
 });

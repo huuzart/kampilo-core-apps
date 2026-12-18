@@ -62,7 +62,7 @@ export function Screen({
     children: ReactNode;
 }) {
     return (
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-8">
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-3 sm:p-5">
             <Head title={title} />
             <header className="flex flex-wrap items-start justify-between gap-4">
                 <SectionHeading eyebrow={organisation.name} title={title} />

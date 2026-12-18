@@ -1,3 +1,5 @@
+import { ModuleList } from '@kampilo/ui/components/module-overview';
+import { BookOpen as ListIcon, FilePlus2 as AttentionIcon, FilePenLine as ReadyIcon } from 'lucide-react';
 import { router } from '@inertiajs/react';
 import { Button } from '@kampilo/ui/components/button';
 import {
@@ -183,75 +185,84 @@ export default function Recipes({
                     >
                         Nieuw recept
                     </Button>
-                    {recipes.length === 0 && <p>Er zijn nog geen recepten.</p>}
-                    <ul className="divide-y">
-                        {recipes.map((recipe) => (
-                            <li
-                                key={recipe.id}
-                                className="flex flex-wrap items-center justify-between gap-2 py-2"
-                            >
-                                <span>
-                                    <strong>{recipe.name}</strong> ·{' '}
-                                    {recipe.baseServings} basiseters · versie{' '}
-                                    {recipe.version}
-                                </span>
-                                <Button
-                                    variant="outline"
-                                    disabled={loading}
-                                    aria-haspopup="dialog"
-                                    onClick={(event) => {
-                                        trigger.current = event.currentTarget;
-                                        setError(null);
-                                        setPreparationValid(true);
-                                        setLoading(true);
-                                        void kitchenRequest<{
-                                            recipe: Omit<
-                                                Draft,
-                                                'ingredients' | 'preparation'
-                                            > & {
-                                                preparation: string;
-                                                preparationRichText: RichTextValue | null;
-                                                ingredients: Omit<
-                                                    Ingredient,
-                                                    'key'
-                                                >[];
-                                            };
-                                        }>(
-                                            root +
-                                                '/' +
-                                                recipe.id +
-                                                '?version=' +
-                                                recipe.version,
-                                        )
-                                            .then(({ recipe: current }) =>
-                                                setDraft({
-                                                    ...current,
-                                                    preparation:
-                                                        current.preparationRichText ??
-                                                        plainTextToRichText(
-                                                            current.preparation,
-                                                        ),
-                                                    ingredients:
-                                                        current.ingredients.map(
-                                                            (item) => ({
-                                                                ...item,
-                                                                amount: quantityForInput(
-                                                                    item.amount,
+                    {recipes.length === 0 ? <p>Er zijn nog geen recepten.</p> :
+                    <ModuleList key={JSON.stringify([organisation.id])} items={recipes}
+                        label="Recepten"
+                        search={{ placeholder: 'Zoek een recept', text: (r) => r.name }}
+                        all={{ name: 'Recepten', icon: ListIcon }}
+                        attention={{ name: 'Eerste versie', icon: AttentionIcon, matches: (r) => r.version === 1 }}
+                        ready={{ name: 'Herwerkt', icon: ReadyIcon, matches: (r) => r.version > 1 }}>
+                        {(pageRows) => (
+                            <ul className="divide-y rounded-xl border bg-card px-3">
+                                {pageRows.map((recipe) => (
+                                    <li
+                                        key={recipe.id}
+                                        className="flex flex-wrap items-center justify-between gap-2 py-2"
+                                    >
+                                        <span>
+                                            <strong>{recipe.name}</strong> ·{' '}
+                                            {recipe.baseServings} basiseters · versie{' '}
+                                            {recipe.version}
+                                        </span>
+                                        <Button
+                                            variant="outline"
+                                            disabled={loading}
+                                            aria-haspopup="dialog"
+                                            onClick={(event) => {
+                                                trigger.current = event.currentTarget;
+                                                setError(null);
+                                                setPreparationValid(true);
+                                                setLoading(true);
+                                                void kitchenRequest<{
+                                                    recipe: Omit<
+                                                        Draft,
+                                                        'ingredients' | 'preparation'
+                                                    > & {
+                                                        preparation: string;
+                                                        preparationRichText: RichTextValue | null;
+                                                        ingredients: Omit<
+                                                            Ingredient,
+                                                            'key'
+                                                        >[];
+                                                    };
+                                                }>(
+                                                    root +
+                                                        '/' +
+                                                        recipe.id +
+                                                        '?version=' +
+                                                        recipe.version,
+                                                )
+                                                    .then(({ recipe: current }) =>
+                                                        setDraft({
+                                                            ...current,
+                                                            preparation:
+                                                                current.preparationRichText ??
+                                                                plainTextToRichText(
+                                                                    current.preparation,
                                                                 ),
-                                                                key: crypto.randomUUID(),
-                                                            }),
-                                                        ),
-                                                }),
-                                            )
-                                            .catch(fail)
-                                            .finally(() => setLoading(false));
-                                    }}
-                                >
-                                    Wijzigen
-                                </Button>
-                            </li>
-                        ))}
-                    </ul>
+                                                            ingredients:
+                                                                current.ingredients.map(
+                                                                    (item) => ({
+                                                                        ...item,
+                                                                        amount: quantityForInput(
+                                                                            item.amount,
+                                                                        ),
+                                                                        key: crypto.randomUUID(),
+                                                                    }),
+                                                                ),
+                                                        }),
+                                                    )
+                                                    .catch(fail)
+                                                    .finally(() => setLoading(false));
+                                            }}
+                                        >
+                                            Wijzigen
+                                        </Button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </ModuleList>}
                     {draft && (
                         <Dialog
                             open

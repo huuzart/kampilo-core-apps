@@ -1,3 +1,5 @@
+import { ModuleList, ModulePages } from '@kampilo/ui/components/module-overview';
+import { UsersRound as ListIcon, KeyRound as AttentionIcon, UserCheck as ReadyIcon } from 'lucide-react';
 import { Link, useForm } from '@inertiajs/react';
 import { FieldError, StatusPill } from '@kampilo/ui';
 import { Button } from '@kampilo/ui/components/button';
@@ -175,18 +177,22 @@ export default function AppProjectRoles({
                     <CardContent className="space-y-3">
                         <h2 className="font-semibold">Kies een project</h2>
                         {projects?.items.length ? (
-                            <ul className="divide-y">
-                                {projects.items.map((project) => (
-                                    <li key={project.id} className="py-2">
-                                        <Link
-                                            href={`${base}/${project.id}`}
-                                            className="font-medium text-primary underline-offset-4 hover:underline"
-                                        >
-                                            {project.name}
-                                        </Link>
-                                    </li>
-                                ))}
-                            </ul>
+                            <ModulePages label="Projecten" items={projects.items} size={6} key={projects.next}>
+                                {(pageRows) => (
+                                    <ul className="divide-y">
+                                        {pageRows.map((project) => (
+                                            <li key={project.id} className="py-2">
+                                                <Link
+                                                    href={`${base}/${project.id}`}
+                                                    className="font-medium text-primary underline-offset-4 hover:underline"
+                                                >
+                                                    {project.name}
+                                                </Link>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </ModulePages>
                         ) : (
                             <p>
                                 Er zijn geen projecten waarvoor je rollen kunt
@@ -256,36 +262,40 @@ export default function AppProjectRoles({
                                 </Button>
                             </nav>
                             {candidates?.items.length ? (
-                                <ul className="flex flex-wrap gap-2">
-                                    {candidates.items.map((item) => (
-                                        <li key={item.id}>
-                                            <Button
-                                                variant={
-                                                    selected?.subject.id ===
-                                                    item.id
-                                                        ? 'secondary'
-                                                        : 'ghost'
-                                                }
-                                                asChild
-                                            >
-                                                <Link
-                                                    href={subjectUrl(
-                                                        item.kind,
-                                                        item.id,
-                                                    )}
-                                                    aria-current={
-                                                        selected?.subject.id ===
-                                                        item.id
-                                                            ? 'page'
-                                                            : undefined
-                                                    }
-                                                >
-                                                    {item.label}
-                                                </Link>
-                                            </Button>
-                                        </li>
-                                    ))}
-                                </ul>
+                                <ModulePages label="Kandidaten" items={candidates.items} size={6} key={JSON.stringify([kind, candidates.next])}>
+                                    {(pageRows) => (
+                                        <ul className="flex flex-wrap gap-2">
+                                            {pageRows.map((item) => (
+                                                <li key={item.id}>
+                                                    <Button
+                                                        variant={
+                                                            selected?.subject.id ===
+                                                            item.id
+                                                                ? 'secondary'
+                                                                : 'ghost'
+                                                        }
+                                                        asChild
+                                                    >
+                                                        <Link
+                                                            href={subjectUrl(
+                                                                item.kind,
+                                                                item.id,
+                                                            )}
+                                                            aria-current={
+                                                                selected?.subject.id ===
+                                                                item.id
+                                                                    ? 'page'
+                                                                    : undefined
+                                                            }
+                                                        >
+                                                            {item.label}
+                                                        </Link>
+                                                    </Button>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                </ModulePages>
                             ) : (
                                 <p>
                                     Op deze pagina staan geen centraal
@@ -316,47 +326,56 @@ export default function AppProjectRoles({
                         <CardContent className="space-y-4">
                             <h2 className="font-semibold">Toekenningen</h2>
                             {configuration.assignments.length ? (
-                                <ul className="divide-y">
-                                    {configuration.assignments.map((grant) => (
-                                        <li
-                                            key={grant.id}
-                                            className="flex flex-wrap items-center justify-between gap-3 py-3"
-                                        >
-                                            <div>
-                                                <p className="font-medium">
-                                                    {grant.subjectLabel}
-                                                </p>
-                                                <p className="text-sm text-muted-foreground">
-                                                    {grant.roleLabel}
-                                                </p>
-                                            </div>
-                                            <StatusPill>
-                                                {!grant.enabled
-                                                    ? 'Ingetrokken'
-                                                    : grant.centralAccess
-                                                      ? 'Toegekend'
-                                                      : 'Centrale toegang ontbreekt'}
-                                            </StatusPill>
-                                            {configuration.roleOptions[
-                                                grant.roleKey
-                                            ] && (
-                                                <Button
-                                                    variant="outline"
-                                                    asChild
+                                <ModuleList key={JSON.stringify([configuration.project.id, configuration.next, kind])} items={configuration.assignments}
+                                    label="Projectrollen · op deze pagina"
+                                    search={{ placeholder: 'Zoek een naam of rol', text: (r) => r.subjectLabel + ' ' + r.roleLabel }}
+                                    all={{ name: 'Toekenningen', icon: ListIcon }}
+                                    attention={{ name: 'Ingetrokken', icon: AttentionIcon, matches: (r) => !r.enabled }}
+                                    ready={{ name: 'Toegekend', icon: ReadyIcon, matches: (r) => r.enabled && r.centralAccess }}>
+                                    {(pageRows) => (
+                                        <ul className="divide-y">
+                                            {pageRows.map((grant) => (
+                                                <li
+                                                    key={grant.id}
+                                                    className="flex flex-wrap items-center justify-between gap-3 py-3"
                                                 >
-                                                    <Link
-                                                        href={subjectUrl(
-                                                            grant.kind,
-                                                            grant.subjectId,
-                                                        )}
-                                                    >
-                                                        Wijzigen
-                                                    </Link>
-                                                </Button>
-                                            )}
-                                        </li>
-                                    ))}
-                                </ul>
+                                                    <div>
+                                                        <p className="font-medium">
+                                                            {grant.subjectLabel}
+                                                        </p>
+                                                        <p className="text-sm text-muted-foreground">
+                                                            {grant.roleLabel}
+                                                        </p>
+                                                    </div>
+                                                    <StatusPill>
+                                                        {!grant.enabled
+                                                            ? 'Ingetrokken'
+                                                            : grant.centralAccess
+                                                              ? 'Toegekend'
+                                                              : 'Centrale toegang ontbreekt'}
+                                                    </StatusPill>
+                                                    {configuration.roleOptions[
+                                                        grant.roleKey
+                                                    ] && (
+                                                        <Button
+                                                            variant="outline"
+                                                            asChild
+                                                        >
+                                                            <Link
+                                                                href={subjectUrl(
+                                                                    grant.kind,
+                                                                    grant.subjectId,
+                                                                )}
+                                                            >
+                                                                Wijzigen
+                                                            </Link>
+                                                        </Button>
+                                                    )}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                </ModuleList>
                             ) : (
                                 <p>Er zijn nog geen rollen toegewezen.</p>
                             )}

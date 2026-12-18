@@ -1,5 +1,8 @@
 import { Link, router } from '@inertiajs/react';
 import { Button } from '@kampilo/ui/components/button';
+import { ModuleTotals } from '@kampilo/ui/components/module-overview';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@kampilo/ui/components/dialog';
+import { HandPlatter, UsersRound, Utensils } from 'lucide-react';
 import { Card, CardContent } from '@kampilo/ui/components/card';
 import { Input } from '@kampilo/ui/components/input';
 import { Label } from '@kampilo/ui/components/label';
@@ -10,7 +13,10 @@ import { kitchen, KitchenScreen, type Organisation } from './shared';
 type Props = {
     organisation: Organisation;
     project: { id: string; name: string; startsOn: string; endsOn: string; archived: boolean };
-    counts: { ordinary: number | null; special: number | null; total: number | null; totalOverride: number | null };
+    counts: {
+        ordinary: number | null; special: number | null; total: number | null; totalOverride: number | null;
+        vegi: number | null; needs: number | null; undecided: number | null; expired: boolean;
+    };
     date: string | null;
     time: string | null;
     times: Record<string, string>;
@@ -100,11 +106,18 @@ function MealPicker({
 
 export default function ServingReport({ organisation, project, counts, date, time, times, pageUrl, canMenu }: Props) {
     const serviceUrl = canMenu && !project.archived ? kitchen(organisation.id) + '/projects/' + project.id + '/service' : null;
+    const [detail, setDetail] = useState<'ordinary' | 'special' | 'total' | null>(null);
     const quantities = [
         ['Gewone porties', counts.ordinary],
         ['Speciale porties', counts.special],
         ['Totaal', counts.total],
     ] as const;
+    const categories = [
+        ['Vegi', counts.vegi],
+        ['Allergieën en intoleranties', counts.needs],
+        ['Keuze nog niet ingevuld', counts.undecided],
+    ] as const;
+    const rows = detail === 'special' ? categories : quantities;
 
     return (
         <KitchenScreen organisation={organisation} title="Aantallen per maaltijd"
@@ -133,7 +146,35 @@ export default function ServingReport({ organisation, project, counts, date, tim
                             </p>
                         </div>
                     )}
-                    <dl className="grid gap-3 sm:grid-cols-3">
+                    <ModuleTotals label="Porties" totals={[
+                        { label: 'Gewone porties', icon: Utensils, value: counts.ordinary, tone: 'primary', dialog: true, onSelect: () => setDetail('ordinary') },
+                        { label: 'Speciale porties', icon: HandPlatter, value: counts.special, tone: 'attention', dialog: true, onSelect: () => setDetail('special') },
+                        { label: 'Totaal', icon: UsersRound, value: counts.total, tone: 'ready', dialog: true, onSelect: () => setDetail('total') },
+                    ]} />
+                    {detail && <Dialog open onOpenChange={(open) => { if (!open) setDetail(null); }}>
+                        <DialogContent className="max-h-[85dvh] overflow-y-auto print:hidden">
+                            <DialogTitle>
+                                {detail === 'ordinary' ? 'Gewone porties' : detail === 'special' ? 'Speciale porties' : 'Totaal'}
+                                {' · '}{counts[detail] ?? 'Onbekend'}
+                            </DialogTitle>
+                            <DialogDescription>
+                                {date && time ? times[time] + ' · ' + reportDate.format(new Date(date)) : 'Projectstandaard'}
+                            </DialogDescription>
+                            {counts.expired && <p>De bewaartermijn is verstreken. Ontbrekende aantallen zijn onbekend.</p>}
+                            {detail === 'ordinary' && counts.totalOverride != null && <p>
+                                Ingesteld totaal van {counts.totalOverride} eters. De speciale porties gaan er eerst af.
+                            </p>}
+                            {detail === 'special' && !counts.expired && <p>
+                                Wie vegi eet en een allergie of intolerantie heeft, telt alleen bij allergieën en intoleranties.
+                            </p>}
+                            <dl className="divide-y rounded-xl border bg-card px-3">
+                                {rows.map(([label, amount]) => <div key={label} className="flex items-center justify-between gap-2 py-3">
+                                    <dt>{label}</dt><dd className="font-bold tabular-nums">{amount ?? 'Onbekend'}</dd>
+                                </div>)}
+                            </dl>
+                        </DialogContent>
+                    </Dialog>}
+                    <dl className="hidden gap-3 print:grid print:grid-cols-3">
                         {quantities.map(([label, total]) => (
                             <div key={label} className="rounded-lg border p-3">
                                 <dt className="text-sm text-muted-foreground">{label}</dt>

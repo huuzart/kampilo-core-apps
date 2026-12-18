@@ -1,5 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
 import { ContextHelp, SectionHeading } from '@kampilo/ui';
+import { ModulePages } from '@kampilo/ui/components/module-overview';
 import { Button } from '@kampilo/ui/components/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@kampilo/ui/components/dialog';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -49,7 +50,7 @@ export function KitchenScreen({
     return (
         <div
             className={
-                'mx-auto grid w-full min-w-0 gap-6 p-4 sm:p-8 ' +
+                'mx-auto grid w-full min-w-0 gap-4 p-3 sm:p-5 ' +
                 (wide ? '' : 'max-w-5xl')
             }
         >
@@ -286,9 +287,11 @@ export function MealPortions({
                             <dd className="tabular-nums">{count ?? '—'}</dd>
                             {names && names.length > 0 && (
                                 <dd className="col-span-2">
-                                    <ul className="list-inside list-disc text-sm">
-                                        {names.map((name, index) => <li key={index}>{name}</li>)}
-                                    </ul>
+                                    <ModulePages items={names} label={label} size={8}>
+                                        {(rows) => <ul className="list-inside list-disc text-sm">
+                                            {rows.map((name, index) => <li key={index}>{name}</li>)}
+                                        </ul>}
+                                    </ModulePages>
                                 </dd>
                             )}
                         </div>

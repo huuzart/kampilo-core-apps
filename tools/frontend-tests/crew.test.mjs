@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { test } from "node:test";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { crc32 } from "node:zlib";
 
@@ -12,6 +14,13 @@ const { JSDOM } = uiRequire("jsdom");
 const ts = require("typescript");
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
+const icons = await import(pathToFileURL(join(dirname(require.resolve("lucide-react/package.json")), "dist/esm/lucide-react.js")));
+const overview = {};
+const overviewFile = new URL("../../packages/ui/src/components/module-overview.tsx", import.meta.url);
+const overviewCode = ts.transpileModule(readFileSync(overviewFile, "utf8"), {
+  compilerOptions: { jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+});
+new Function("require", "exports", overviewCode.outputText)((name) => name === "lucide-react" ? icons : require(name), overview);
 
 function load(name, injected = {}, dependencies = {}) {
   const file = new URL("resources/js/composition-pages/projects/" + name, app);
@@ -36,6 +45,10 @@ function load(name, injected = {}, dependencies = {}) {
       switch (module) {
         case "@inertiajs/react":
           return { Link: component("a") };
+        case "lucide-react":
+          return icons;
+        case "@kampilo/ui/components/module-overview":
+          return overview;
         case "@kampilo/ui/components/button":
           return { Button };
         case "@kampilo/ui/components/dialog":
@@ -103,6 +116,9 @@ test("Crew shows the current project, correct app totals, and the original app r
     document.querySelector('[aria-live="polite"]').textContent,
     /97 in dit project · 92 in Proviand/u,
   );
+  assert.ok(document.querySelector('[aria-label="Doet niet mee · 5"]'));
+  assert.ok(document.querySelector('[aria-label="Doet mee · 92"]'));
+  assert.ok(document.querySelector('[aria-label="In project · 97"]'));
   assert.equal(document.querySelectorAll('select[name="app"] option').length, 1);
   assert.equal(document.querySelectorAll('[role="switch"]').length, 1);
   assert.match(

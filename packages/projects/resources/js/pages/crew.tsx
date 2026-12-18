@@ -1,3 +1,5 @@
+import { ModulePages, ModuleTotals } from "@kampilo/ui/components/module-overview";
+import { UsersRound, UserRoundMinus, UserRoundCheck } from "lucide-react";
 import { Link, router } from "@inertiajs/react";
 import { Button } from "@kampilo/ui/components/button";
 import {
@@ -112,6 +114,9 @@ function CrewPage(props: Props) {
     setError("");
     router.get(path, { ...filters, after: undefined, ...next }, { preserveScroll: true });
   };
+  const showParticipation = (participation: "all" | "out" | "in") =>
+    filter({ app: activeApp ?? undefined, participation, search: undefined, date: undefined });
+  const selectedParticipation = !filters.search && !filters.date ? filters.participation ?? "all" : null;
   const mutate = async (target: string, input: unknown) => {
     setBusy(true);
     setError("");
@@ -184,6 +189,16 @@ function CrewPage(props: Props) {
           Personen toevoegen
         </Button>}
       </div>
+      {app && appTotal != null && !archived && (
+        <ModuleTotals label={"Hele project · deelname aan " + app.name} totals={[
+          { label: "In project", value: total, icon: UsersRound, tone: "primary",
+            selected: selectedParticipation === "all", onSelect: () => showParticipation("all") },
+          { label: "Doet niet mee", value: total - appTotal, icon: UserRoundMinus, tone: "attention",
+            selected: selectedParticipation === "out", onSelect: () => showParticipation("out") },
+          { label: "Doet mee", value: appTotal, icon: UserRoundCheck, tone: "ready",
+            selected: selectedParticipation === "in", onSelect: () => showParticipation("in") },
+        ]} />
+      )}
       {notice && <p role="status">{notice}</p>}
       {project.archived && <p>Dit project is gearchiveerd. Je kunt de deelnemers bekijken.</p>}
       {props.canAdd && !props.canLookup && (
@@ -273,7 +288,12 @@ function CrewPage(props: Props) {
             Dit bepaalt wie deelneemt aan de app. Je geeft hiermee geen toegang.
           </p>
           {checked.length > 0 && (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 rounded-lg border bg-primary-subtle p-2">
+              <details className="basis-full text-sm">
+                <summary className="cursor-pointer font-semibold">{checked.length} gekozen over alle getoonde pagina’s</summary>
+                <p className="max-h-28 overflow-auto break-words py-2">{items.filter((p) => checked.includes(p.id)).map((p) => p.name).join(" · ")}</p>
+              </details>
+              <Button variant="outline" type="button" disabled={busy} onClick={() => setChecked([])}>Selectie wissen</Button>
               <Button
                 disabled={busy}
                 variant="outline"
@@ -309,95 +329,99 @@ function CrewPage(props: Props) {
             : "Er zijn geen deelnemers die aan deze selectie voldoen."}
         </p>
       ) : (
-        <ul className="divide-y rounded-lg border">
-          {items.map((person) => (
-            <li
-              key={person.id}
-              className="grid gap-3 p-3 sm:flex sm:items-center sm:justify-between"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                {app?.change && !archived && (
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-primary"
-                    aria-label={"Selecteer " + person.name}
-                    checked={checked.includes(person.id)}
-                    onChange={(event) =>
-                      setChecked((old) =>
-                        event.target.checked
-                          ? [...old, person.id]
-                          : old.filter((id) => id !== person.id),
-                      )
-                    }
-                  />
-                )}
-                <div>
-                  {person.available && person.contactHref ? (
-                    <Link href={person.contactHref} className="font-medium text-primary underline-offset-4 hover:underline focus-visible:underline">
-                      {person.name}<span className="sr-only"> in Connect bekijken</span>
-                    </Link>
-                  ) : <div className="font-medium">{person.name}</div>}
-                  {(person.startsOn || person.endsOn) && (
-                    <div className="text-sm text-muted-foreground">
-                      {person.startsOn ?? "Begin project"} tot {person.endsOn ?? "Einde project"}
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {app && (
-                  <label className="flex min-h-10 items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      className="size-4 accent-primary"
-                      aria-describedby={
-                        app.change && !archived ? "crew-participation-help" : undefined
-                      }
-                      checked={person.apps.includes(app.id)}
-                      disabled={
-                        !app.change ||
-                        archived ||
-                        busy ||
-                        (!person.available && !person.apps.includes(app.id))
-                      }
-                      onChange={(event) => update([person], event.target.checked)}
-                    />
-                    Doet mee in {app.name}
-                  </label>
-                )}
-                {props.canProject && !person.archived && (
-                  <Button variant="ghost" size="sm" onClick={(event) => { periodTrigger.current = event.currentTarget; setPeriodError(null); setError(""); setPeriod(person); }}>
-                    Periode wijzigen
-                  </Button>
-                )}
-                {props.canProject && person.archived && outsideProject(person) && (
-                  <div className="max-w-sm text-sm">
-                    <p>Herstel van {person.name} valt buiten de projectperiode. Laat de deelname in het archief of wijzig eerst de projectdatums.</p>
-                    <Link className="underline" href={"/organisations/" + organisation.id + "/projects/" + project.id + "/edit"}>
-                      Projectperiode bekijken
-                    </Link>
-                  </div>
-                )}
-                {props.canProject && (
-                  <Button
-                    disabled={busy || (person.archived && (!person.available || outsideProject(person)))}
-                    variant="outline"
-                    size="sm"
-                    onClick={() => archive(person)}
-                  >
-                    {person.archived ? "Herstellen" : "Uit project halen"}
-                  </Button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <ModulePages label="Crew op deze pagina" items={items} size={6} key={JSON.stringify([filters, path, props.next])}>
+            {(pageRows) => (
+                <ul className="divide-y rounded-lg border">
+                  {pageRows.map((person) => (
+                    <li
+                      key={person.id}
+                      className="grid gap-3 p-3 sm:flex sm:items-center sm:justify-between"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        {app?.change && !archived && (
+                          <input
+                            type="checkbox"
+                            className="size-4 accent-primary"
+                            aria-label={"Selecteer " + person.name}
+                            checked={checked.includes(person.id)}
+                            onChange={(event) =>
+                              setChecked((old) =>
+                                event.target.checked
+                                  ? [...old, person.id]
+                                  : old.filter((id) => id !== person.id),
+                              )
+                            }
+                          />
+                        )}
+                        <div>
+                          {person.available && person.contactHref ? (
+                            <Link href={person.contactHref} className="font-medium text-primary underline-offset-4 hover:underline focus-visible:underline">
+                              {person.name}<span className="sr-only"> in Connect bekijken</span>
+                            </Link>
+                          ) : <div className="font-medium">{person.name}</div>}
+                          {(person.startsOn || person.endsOn) && (
+                            <div className="text-sm text-muted-foreground">
+                              {person.startsOn ?? "Begin project"} tot {person.endsOn ?? "Einde project"}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {app && (
+                          <label className="flex min-h-10 items-center gap-2 text-sm">
+                            <input
+                              type="checkbox"
+                              role="switch"
+                              className="size-4 accent-primary"
+                              aria-describedby={
+                                app.change && !archived ? "crew-participation-help" : undefined
+                              }
+                              checked={person.apps.includes(app.id)}
+                              disabled={
+                                !app.change ||
+                                archived ||
+                                busy ||
+                                (!person.available && !person.apps.includes(app.id))
+                              }
+                              onChange={(event) => update([person], event.target.checked)}
+                            />
+                            Doet mee in {app.name}
+                          </label>
+                        )}
+                        {props.canProject && !person.archived && (
+                          <Button variant="ghost" size="sm" onClick={(event) => { periodTrigger.current = event.currentTarget; setPeriodError(null); setError(""); setPeriod(person); }}>
+                            Periode wijzigen
+                          </Button>
+                        )}
+                        {props.canProject && person.archived && outsideProject(person) && (
+                          <div className="max-w-sm text-sm">
+                            <p>Herstel van {person.name} valt buiten de projectperiode. Laat de deelname in het archief of wijzig eerst de projectdatums.</p>
+                            <Link className="underline" href={"/organisations/" + organisation.id + "/projects/" + project.id + "/edit"}>
+                              Projectperiode bekijken
+                            </Link>
+                          </div>
+                        )}
+                        {props.canProject && (
+                          <Button
+                            disabled={busy || (person.archived && (!person.available || outsideProject(person)))}
+                            variant="outline"
+                            size="sm"
+                            onClick={() => archive(person)}
+                          >
+                            {person.archived ? "Herstellen" : "Uit project halen"}
+                          </Button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+            )}
+        </ModulePages>
       )}
       {props.next && (
         <div>
           <Button variant="outline" onClick={() => filter({ after: props.next ?? undefined })}>
-            Volgende pagina
+            Volgende reeks deelnemers
           </Button>
         </div>
       )}

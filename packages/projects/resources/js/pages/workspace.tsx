@@ -1,3 +1,4 @@
+import { ModulePages } from '@kampilo/ui/components/module-overview';
 import { Head, Link } from '@inertiajs/react';
 import { ContextHelp, SectionHeading } from '@kampilo/ui';
 import { Button } from '@kampilo/ui/components/button';
@@ -25,7 +26,7 @@ export default function ProjectWorkspace({
     const title = selectedProject?.name ?? `Projecten voor ${app.name}`;
 
     return (
-        <div className="mx-auto grid w-full max-w-5xl gap-6 p-4 sm:p-8">
+        <div className="mx-auto grid w-full max-w-5xl gap-4 p-3 sm:p-5">
             <Head title={title} />
             <header className="flex flex-wrap items-start justify-between gap-4">
                 <SectionHeading eyebrow={organisation.name} title={title} />
@@ -47,18 +48,22 @@ export default function ProjectWorkspace({
                 <Card>
                     <CardContent className="space-y-4">
                         {projects.items.length > 0 ? (
-                            <ul className="divide-y">
-                                {projects.items.map((project) => (
-                                    <li key={project.id}>
-                                        <Link
-                                            className="inline-flex min-h-11 items-center py-2 font-semibold break-words text-primary underline-offset-4 hover:underline"
-                                            href={`${index}/${project.id}`}
-                                        >
-                                            {project.name}
-                                        </Link>
-                                    </li>
-                                ))}
-                            </ul>
+                            <ModulePages label="Projecten" items={projects.items} size={6} key={projects.next}>
+                                {(pageRows) => (
+                                    <ul className="divide-y">
+                                        {pageRows.map((project) => (
+                                            <li key={project.id}>
+                                                <Link
+                                                    className="inline-flex min-h-11 items-center py-2 font-semibold break-words text-primary underline-offset-4 hover:underline"
+                                                    href={`${index}/${project.id}`}
+                                                >
+                                                    {project.name}
+                                                </Link>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </ModulePages>
                         ) : (
                             <div className="space-y-3">
                                 <p className="text-sm text-muted-foreground">

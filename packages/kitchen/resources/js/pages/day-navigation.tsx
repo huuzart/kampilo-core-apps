@@ -1,4 +1,5 @@
 import { Link } from '@inertiajs/react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@kampilo/ui/components/button';
 import { Input } from '@kampilo/ui/components/input';
 
@@ -21,21 +22,18 @@ export function DayNavigation({
 }) {
     return (
         <nav
-            className="flex flex-wrap items-center gap-2 print:hidden"
+            className="flex min-w-0 items-center gap-2 print:hidden"
             aria-label="Projectdag kiezen"
         >
-            {previous ? (
-                <Button variant="outline" asChild>
-                    <Link href={href(previous)}>Vorige dag</Link>
-                </Button>
-            ) : (
-                <Button variant="outline" disabled>
-                    Vorige dag
-                </Button>
-            )}
+            <Button className="min-h-11 min-w-11 max-sm:px-2" variant="outline" asChild={Boolean(previous)} disabled={!previous}>
+                {previous ? <Link href={href(previous)} aria-label="Vorige dag">
+                    <ChevronLeft className="sm:hidden" aria-hidden="true" />
+                    <span className="hidden sm:inline">Vorige dag</span>
+                </Link> : <><ChevronLeft className="sm:hidden" aria-hidden="true" /><span className="sr-only sm:not-sr-only">Vorige dag</span></>}
+            </Button>
             <Input
                 aria-label="Projectdag"
-                className="w-auto"
+                className="min-h-11 w-auto min-w-0"
                 type="date"
                 min={min ?? undefined}
                 max={max ?? undefined}
@@ -49,15 +47,12 @@ export function DayNavigation({
                     }
                 }}
             />
-            {next ? (
-                <Button variant="outline" asChild>
-                    <Link href={href(next)}>Volgende dag</Link>
-                </Button>
-            ) : (
-                <Button variant="outline" disabled>
-                    Volgende dag
-                </Button>
-            )}
+            <Button className="min-h-11 min-w-11 max-sm:px-2" variant="outline" asChild={Boolean(next)} disabled={!next}>
+                {next ? <Link href={href(next)} aria-label="Volgende dag">
+                    <ChevronRight className="sm:hidden" aria-hidden="true" />
+                    <span className="hidden sm:inline">Volgende dag</span>
+                </Link> : <><ChevronRight className="sm:hidden" aria-hidden="true" /><span className="sr-only sm:not-sr-only">Volgende dag</span></>}
+            </Button>
         </nav>
     );
 }

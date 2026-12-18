@@ -1,3 +1,5 @@
+import { ModuleList } from '@kampilo/ui/components/module-overview';
+import { ListChecks as ListIcon, Archive as AttentionIcon, CircleCheck as ReadyIcon } from 'lucide-react';
 import { Link, router, useHttp } from '@inertiajs/react';
 import { Button } from '@kampilo/ui/components/button';
 import { Card, CardContent } from '@kampilo/ui/components/card';
@@ -95,24 +97,33 @@ export default function Substances({
                         <Button disabled={form.processing}>Toevoegen</Button>
                     </form>
                     <Feedback text={failure} />
-                    <ul className="divide-y">
-                        {substances.map((item) => (
-                            <li
-                                key={item.id}
-                                className="flex flex-wrap items-center justify-between gap-2 py-2"
-                            >
-                                <span>
-                                    {item.name}
-                                    {item.archived ? ' · Gearchiveerd' : ''}
-                                </span>
-                                <SubstanceState
-                                    key={item.version}
-                                    item={item}
-                                    base={base}
-                                />
-                            </li>
-                        ))}
-                    </ul>
+                    {substances.length === 0 ? <p>Er zijn nog geen stoffen.</p> : <ModuleList key={JSON.stringify([organisation.id])} items={substances}
+                        label="Allergenen en intoleranties"
+                        search={{ placeholder: 'Zoek een stof', text: (r) => r.name }}
+                        all={{ name: 'Stoffen', icon: ListIcon }}
+                        attention={{ name: 'Gearchiveerd', icon: AttentionIcon, matches: (r) => r.archived }}
+                        ready={{ name: 'Actief', icon: ReadyIcon, matches: (r) => !r.archived }}>
+                        {(pageRows) => (
+                            <ul className="divide-y">
+                                {pageRows.map((item) => (
+                                    <li
+                                        key={item.id}
+                                        className="flex flex-wrap items-center justify-between gap-2 py-2"
+                                    >
+                                        <span>
+                                            {item.name}
+                                            {item.archived ? ' · Gearchiveerd' : ''}
+                                        </span>
+                                        <SubstanceState
+                                            key={item.version}
+                                            item={item}
+                                            base={base}
+                                        />
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </ModuleList>}
                 </CardContent>
             </Card>
         </KitchenScreen>

@@ -1,3 +1,5 @@
+import { ModuleList } from '@kampilo/ui/components/module-overview';
+import { UsersRound as ListIcon, CalendarMinus as AttentionIcon, CalendarCheck as ReadyIcon } from 'lucide-react';
 import { Link, router } from "@inertiajs/react";
 import { Button } from "@kampilo/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@kampilo/ui/components/dialog";
@@ -94,33 +96,42 @@ export default function CrewMeals({
       {people.length === 0 ? (
         <p>Er nemen nog geen Crew-deelnemers deel aan Proviand.</p>
       ) : (
-        <ul className="divide-y rounded-lg border" aria-label="Crew-deelnemers in Proviand">
-          {people.map((person) => (
-            <li className="flex flex-wrap items-center justify-between gap-3 p-3" key={person.id}>
-              <div>
-                <p className="font-medium">{person.name}</p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {canAttend && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    aria-label={"Afwezigheid voor " + person.name}
-                    onClick={() => {
-                      setParticipant(person.id);
-                      setDate("");
-                      setTime("");
-                      setError("");
-                      setSaved(false);
-                    }}
-                  >
-                    Afwezigheid
-                  </Button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <ModuleList key={JSON.stringify([project.id])} items={people}
+            label="Afwezigheden"
+            search={{ placeholder: 'Zoek een deelnemer', text: (r) => r.name }}
+            all={{ name: 'Deelnemers', icon: ListIcon }}
+            attention={{ name: 'Met afwezigheid', icon: AttentionIcon, matches: (r) => Object.values(choices[r.id] ?? {}).includes(false) }}
+            ready={{ name: 'Zonder afwezigheid', icon: ReadyIcon, matches: (r) => !Object.values(choices[r.id] ?? {}).includes(false) }}>
+            {(pageRows) => (
+                <ul className="divide-y rounded-lg border" aria-label="Crew-deelnemers in Proviand">
+                  {pageRows.map((person) => (
+                    <li className="flex flex-wrap items-center justify-between gap-3 p-3" key={person.id}>
+                      <div>
+                        <p className="font-medium">{person.name}</p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {canAttend && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            aria-label={"Afwezigheid voor " + person.name}
+                            onClick={() => {
+                              setParticipant(person.id);
+                              setDate("");
+                              setTime("");
+                              setError("");
+                              setSaved(false);
+                            }}
+                          >
+                            Afwezigheid
+                          </Button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+            )}
+        </ModuleList>
       )}
       <Dialog open={selected !== undefined} onOpenChange={(open) => {
         if (!open) setParticipant("");

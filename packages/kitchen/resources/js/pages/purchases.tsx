@@ -1,4 +1,6 @@
 import { Link, router } from '@inertiajs/react';
+import { ModuleTotals, ModulePages, ModuleTasks } from '@kampilo/ui/components/module-overview';
+import { ShoppingBasket, CircleCheck, ShoppingCart, CookingPot } from 'lucide-react';
 import { Button } from '@kampilo/ui/components/button';
 import {
     Dialog,
@@ -179,6 +181,12 @@ function QuantityField({
     );
 }
 
+function remaining(row: Article) {
+    const plan = row.buy ?? row.suggested;
+    if (row.needed === null || plan === null) return null;
+    return Math.max(0, Math.round((plan - row.bought) * 10000) / 10000);
+}
+
 function PurchaseTable({
     rows,
     actions,
@@ -190,8 +198,82 @@ function PurchaseTable({
     menu?: string;
     archived?: boolean;
 }) {
-    return (
-        <div className="overflow-x-auto rounded-lg border">
+    const [scope, setScope] = useState<'all' | 'open' | 'ready'>('all');
+    const [search, setSearch] = useState('');
+    const [detail, setDetail] = useState<string | null>(null);
+    const ready = (row: Article) => remaining(row) === 0 && !purchaseShortage(row);
+    const count = rows.filter(ready).length;
+    const visible = rows.filter((row) =>
+        (scope === 'all' || (scope === 'ready') === ready(row)) &&
+        row.name.toLocaleLowerCase('nl').includes(search.trim().toLocaleLowerCase('nl')));
+    const current = rows.find((row) => row.id === detail);
+    const label = menu ? 'Ingrediënten' : 'Projectaankopen';
+    return <>
+        <div className="grid min-w-0 gap-3 print:hidden">
+            {!archived && <ModuleTotals label={label} totals={[
+                { label: 'Artikelen', value: rows.length, tone: 'primary', icon: ShoppingBasket, selected: scope === 'all', onSelect: () => { setScope('all'); setSearch(''); } },
+                { label: 'Open', value: rows.length - count, tone: 'attention', icon: ShoppingCart, selected: scope === 'open', onSelect: () => setScope('open') },
+                { label: 'Klaar', value: count, tone: 'ready', icon: CircleCheck, selected: scope === 'ready', onSelect: () => setScope('ready') },
+            ]} />}
+            <Input type="search" aria-label={'Zoeken · ' + label} placeholder="Zoek een artikel" value={search} onChange={(e) => setSearch(e.target.value)} />
+            {visible.length === 0 ? <p role="status">Geen artikelen in deze selectie. <button className="text-primary-text underline" onClick={() => { setScope('all'); setSearch(''); }}>Toon alles</button></p> :
+                <ModulePages items={visible} size={6} label={label} key={JSON.stringify([scope, search])}>
+                    {(page) => <ul className="min-w-0 divide-y rounded-xl border bg-card">{page.map((row) => {
+                        const left = remaining(row);
+                        const shortage = purchaseShortage(row);
+                        return <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+                            <button type="button" className="flex min-h-11 min-w-0 flex-1 basis-52 items-center justify-between gap-3 text-left" aria-haspopup="dialog" onClick={() => setDetail(row.id)}>
+                                <span className="min-w-0 break-words font-semibold text-primary-text underline-offset-4 hover:underline">{row.name}
+                                    {row.standard && <span className="block text-xs text-muted-foreground">Standaardartikel</span>}
+                                </span>
+                                <span className="text-right text-sm tabular-nums">
+                                    {archived ? 'Details' : left === null ? <strong className="text-warning-text">Te controleren</strong> :
+                                        ready(row) ? <strong className="text-success-text">Klaar</strong> :
+                                        left === 0 ? <strong className="text-warning-text">Plan nakijken</strong> :
+                                        <><strong>{quantity(left, row.unit)}</strong> nog te kopen</>}
+                                    {!archived && !!shortage && <strong className="block text-warning-text">{quantity(shortage, row.unit)} tekort na aankoop</strong>}
+                                </span>
+                            </button>
+                            {actions?.(row)}
+                        </li>;
+                    })}</ul>}
+                </ModulePages>}
+            {current && <Dialog open onOpenChange={(open) => { if (!open) setDetail(null); }}>
+                <DialogContent className="max-h-[88dvh] overflow-y-auto print:hidden">
+                    <DialogTitle className="break-words">{current.name}</DialogTitle>
+                    <DialogDescription>{label} · {archived ? 'Archief' : 'Voorraad en aankoopplan'}</DialogDescription>
+                    <dl className="divide-y rounded-xl border px-3">
+                        {([
+                            ['Nodig', current.needed], ['Voorraad', current.stock],
+                            [current.buy === null ? 'Gepland' : 'Vast aankoopplan', current.buy ?? current.suggested],
+                            ['Gekocht', current.bought], ['Nog te kopen', remaining(current)],
+                        ] as const).map(([name, value]) => <div key={name} className="flex flex-wrap justify-between gap-2 py-2">
+                            <dt>{name}</dt><dd className="font-semibold tabular-nums">{quantity(value, current.unit)}</dd>
+                        </div>)}
+                    </dl>
+                    {current.needed === null && <p className="text-warning-text">Controleer de verdeling van de porties in de keuken.</p>}
+                    {!archived && !!purchaseShortage(current) && <p className="text-warning-text">Het vaste aankoopplan dekt de behoefte niet. Maak ‘Te kopen’ leeg bij Wijzigen om het berekende voorstel te gebruiken.</p>}
+                    {menu && 'uses' in current && <>
+                        <h3 className="font-semibold">Gebruikt in</h3>
+                        <ModulePages items={current.uses} label="Gerechten met dit artikel" size={4}>
+                            {(uses) => <ul className="divide-y">{uses.map((use) => {
+                                const [date, time] = use.meal.split(':');
+                                return <li key={use.dish} className="grid gap-1 py-2">
+                                    <Link className="font-medium text-primary-text underline" href={menu + '?' + new URLSearchParams({ view: 'meal', date, time })}>
+                                        {use.recipe} v{use.recipeVersion} · {quantity(use.quantity, current.unit)}
+                                    </Link>
+                                    <span className="text-sm">{dateFormat.format(new Date(date + 'T00:00:00Z'))} · {mealLabels[time]}</span>
+                                    {use.quantity === null && <Link className="text-primary-text underline" href={menu.replace(/\/menu$/, '/service') + '?' + new URLSearchParams({ date, time, mode: 'serve' })}>
+                                        Porties controleren
+                                    </Link>}
+                                </li>;
+                            })}</ul>}
+                        </ModulePages>
+                    </>}
+                </DialogContent>
+            </Dialog>}
+        </div>
+        <div className="hidden overflow-x-auto rounded-lg border print:block">
             <table className="w-full min-w-[42rem] text-left text-sm">
                 <thead className="bg-muted/50">
                     <tr>
@@ -202,7 +284,6 @@ function PurchaseTable({
                             'Te kopen',
                             'Gekocht',
                             ...(menu ? ['Gebruikt in'] : []),
-                            ...(actions ? ['Acties'] : []),
                         ].map((label) => (
                             <th scope="col" className="px-3 py-2" key={label}>
                                 {label}
@@ -234,11 +315,6 @@ function PurchaseTable({
                                     {shortage !== null && shortage > 0 && (
                                         <div className="mt-1 grid max-w-56 min-w-36 gap-1 rounded bg-amber-100 px-2 py-1 text-xs font-normal text-amber-950 dark:bg-amber-950 dark:text-amber-100">
                                             <strong>{quantity(shortage, row.unit)} tekort na aankoop</strong>
-                                            {actions && (
-                                                <span className="print:hidden">
-                                                    Kies ‘Wijzigen’ en maak ‘Te kopen’ leeg voor het berekende voorstel.
-                                                </span>
-                                            )}
                                         </div>
                                     )}
                                 </th>
@@ -264,66 +340,14 @@ function PurchaseTable({
                                 </td>
                                 {menu && 'uses' in row && (
                                     <td className="px-3 py-3">
-                                        <details>
-                                            <summary className="cursor-pointer">
-                                                {row.uses.length === 1
-                                                    ? '1 gerecht'
-                                                    : row.uses.length +
-                                                      ' gerechten'}
-                                            </summary>
-                                            <ul className="mt-2 grid min-w-48 gap-2">
+                                            <ul className="grid gap-1">
                                                 {row.uses.map((use) => {
-                                                    const [date, time] =
-                                                        use.meal.split(':');
-                                                    const query =
-                                                        new URLSearchParams({
-                                                            date,
-                                                            time,
-                                                        });
-                                                    return (
-                                                        <li key={use.dish}>
-                                                            <Link
-                                                                href={
-                                                                    menu +
-                                                                    '?' +
-                                                                    query.toString()
-                                                                }
-                                                                className="underline underline-offset-2"
-                                                            >
-                                                                {use.recipe} v
-                                                                {
-                                                                    use.recipeVersion
-                                                                }
-                                                            </Link>
-                                                            <span className="block text-xs">
-                                                                {dateFormat.format(
-                                                                    new Date(
-                                                                        date +
-                                                                            'T00:00:00Z',
-                                                                    ),
-                                                                )}{' '}
-                                                                ·{' '}
-                                                                {
-                                                                    mealLabels[
-                                                                        time
-                                                                    ]
-                                                                }
-                                                                {' · '}
-                                                                {quantity(
-                                                                    use.quantity,
-                                                                    row.unit,
-                                                                )}
-                                                            </span>
-                                                        </li>
-                                                    );
+                                                    const [date, time] = use.meal.split(':');
+                                                    return <li key={use.dish}>
+                                                        {use.recipe} v{use.recipeVersion} · {dateFormat.format(new Date(date + 'T00:00:00Z'))} · {mealLabels[time]} · {quantity(use.quantity, row.unit)}
+                                                    </li>;
                                                 })}
                                             </ul>
-                                        </details>
-                                    </td>
-                                )}
-                                {actions && (
-                                    <td className="px-3 py-2">
-                                        {actions(row)}
                                     </td>
                                 )}
                             </tr>
@@ -332,12 +356,16 @@ function PurchaseTable({
                 </tbody>
             </table>
         </div>
-    );
+    </>;
 }
 
 export default function Purchases(props: Props) {
     const { organisation, project, units, archived, standards } = props;
     const projectMode = props.mode === 'list';
+    const [source, setSource] = useState<'menu' | 'project'>(
+        props.mode === 'list' && props.menuItems.length > 0 && !archived ? 'menu' : 'project',
+    );
+    const menuSelected = !archived && source === 'menu';
     const canManage = props.mode === 'standards' || props.canManage;
     const choices =
         props.mode === 'standards' ? props.legacyStandards : standards;
@@ -359,6 +387,7 @@ export default function Purchases(props: Props) {
         setError(null);
         void kitchenRequest(url, method, payload)
             .then(() => {
+                if (draft?.kind === 'project') setSource('project');
                 setDraft(null);
                 setPendingDelete(null);
                 router.reload({ onFinish: () => setBusy(false) });
@@ -552,9 +581,13 @@ export default function Purchases(props: Props) {
                     </div>
                     {props.mode === 'list' ? (
                         <>
+                            {!archived && <ModuleTasks label="Aankooplijsten" tasks={[
+                                { label: 'Uit het menu · ' + props.menuItems.length, icon: CookingPot, active: menuSelected, select: () => setSource('menu') },
+                                { label: 'Projectaankopen · ' + props.items.length, icon: ShoppingBasket, active: !menuSelected, select: () => setSource('project') },
+                            ]} />}
                             {!archived && (
                                 <section
-                                    className="grid gap-2"
+                                    className={menuSelected ? 'grid gap-2' : 'hidden print:grid'}
                                     aria-labelledby="purchase-menu"
                                 >
                                     <h2
@@ -583,7 +616,7 @@ export default function Purchases(props: Props) {
                                 </section>
                             )}
                             <section
-                                className="grid gap-2"
+                                className={menuSelected ? 'hidden print:grid' : 'grid gap-2'}
                                 aria-labelledby="purchase-project"
                             >
                                 <h2
@@ -615,20 +648,24 @@ export default function Purchases(props: Props) {
                             </section>
                         </>
                     ) : standards.length > 0 ? (
-                        <ul className="divide-y rounded-lg border">
-                            {standards.map((article) => (
-                                <li
-                                    key={article.id}
-                                    className="flex flex-wrap items-center justify-between gap-2 p-3"
-                                >
-                                    <span>
-                                        <strong>{article.name}</strong> ·{' '}
-                                        {quantity(article.needed, article.unit)}
-                                    </span>
-                                    {actions(article, 'standard')}
-                                </li>
-                            ))}
-                        </ul>
+                        <ModulePages label="Standaardartikelen" items={standards} size={6} key={String(archived)}>
+                            {(pageRows) => (
+                                <ul className="divide-y rounded-lg border">
+                                    {pageRows.map((article) => (
+                                        <li
+                                            key={article.id}
+                                            className="flex flex-wrap items-center justify-between gap-2 p-3"
+                                        >
+                                            <span>
+                                                <strong>{article.name}</strong> ·{' '}
+                                                {quantity(article.needed, article.unit)}
+                                            </span>
+                                            {actions(article, 'standard')}
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </ModulePages>
                     ) : (
                         <p>
                             {archived

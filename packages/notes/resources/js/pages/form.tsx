@@ -109,7 +109,7 @@ function RecordForm({ organisation, mode, record, permissions }: FormProps) {
             <Head
                 title={`${editing ? 'Notitie bewerken' : 'Notitie toevoegen'} · Memo`}
             />
-            <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-4 sm:p-8">
+            <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 p-3 sm:p-5">
                 <div className="flex justify-end">
                     <ContextHelp
                         compact

@@ -1,3 +1,5 @@
+import { ModuleList } from '@kampilo/ui/components/module-overview';
+import { CalendarDays as ListIcon, CalendarClock as AttentionIcon, PlayCircle as ReadyIcon } from 'lucide-react';
 import { Link } from '@inertiajs/react';
 import { StatusPill } from '@kampilo/ui';
 import { Button } from '@kampilo/ui/components/button';
@@ -42,33 +44,42 @@ export default function ProjectIndex({
             <Card>
                 <CardContent className="space-y-3">
                     {items.length > 0 ? (
-                        <ul className="divide-y">
-                            {items.map((item) => (
-                                <li
-                                    key={item.public_id}
-                                    className="flex flex-wrap items-center justify-between gap-3 py-3"
-                                >
-                                    <div>
-                                        <Link
-                                            className="font-semibold break-words text-primary underline-offset-4 hover:underline"
-                                            href={`${base}/${item.public_id}`}
+                        <ModuleList key={JSON.stringify([view, page])} items={items}
+                            label="Projecten · op deze pagina"
+                            search={{ placeholder: 'Zoek project, soort of plaats', text: (r) => [r.name, r.type_name, r.location, statuses[r.status]].join(' ') }}
+                            all={{ name: 'Projecten', icon: ListIcon }}
+                            attention={{ name: view === 'archive' ? 'Geannuleerd' : 'Gepland', icon: AttentionIcon, matches: (r) => r.status === (view === 'archive' ? 'cancelled' : 'planned') }}
+                            ready={{ name: view === 'archive' ? 'Afgerond' : 'Actief', icon: ReadyIcon, matches: (r) => r.status === (view === 'archive' ? 'finished' : 'active') }}>
+                            {(pageRows) => (
+                                <ul className="divide-y">
+                                    {pageRows.map((item) => (
+                                        <li
+                                            key={item.public_id}
+                                            className="flex flex-wrap items-center justify-between gap-3 py-3"
                                         >
-                                            {item.name}
-                                        </Link>
-                                        <p className="text-sm text-muted-foreground">
-                                            {item.type_name} ·{' '}
-                                            {projectDate(item.starts_on)} –{' '}
-                                            {projectDate(item.ends_on)}
-                                        </p>
-                                    </div>
-                                    <StatusPill>
-                                        {item.archived
-                                            ? 'Gearchiveerd'
-                                            : statuses[item.status]}
-                                    </StatusPill>
-                                </li>
-                            ))}
-                        </ul>
+                                            <div>
+                                                <Link
+                                                    className="font-semibold break-words text-primary underline-offset-4 hover:underline"
+                                                    href={`${base}/${item.public_id}`}
+                                                >
+                                                    {item.name}
+                                                </Link>
+                                                <p className="text-sm text-muted-foreground">
+                                                    {item.type_name} ·{' '}
+                                                    {projectDate(item.starts_on)} –{' '}
+                                                    {projectDate(item.ends_on)}
+                                                </p>
+                                            </div>
+                                            <StatusPill>
+                                                {item.archived
+                                                    ? 'Gearchiveerd'
+                                                    : statuses[item.status]}
+                                            </StatusPill>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </ModuleList>
                     ) : (
                         <p className="text-sm text-muted-foreground">
                             {view === 'archive'
@@ -86,7 +97,7 @@ export default function ProjectIndex({
                                     <Link
                                         href={`${base}?view=${view}&page=${page - 1}`}
                                     >
-                                        Vorige
+                                        Vorige reeks projecten
                                     </Link>
                                 </Button>
                             )}
@@ -95,7 +106,7 @@ export default function ProjectIndex({
                                     <Link
                                         href={`${base}?view=${view}&page=${page + 1}`}
                                     >
-                                        Volgende
+                                        Volgende reeks projecten
                                     </Link>
                                 </Button>
                             )}

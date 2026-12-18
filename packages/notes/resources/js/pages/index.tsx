@@ -1,3 +1,5 @@
+import { ModuleList } from '@kampilo/ui/components/module-overview';
+import { NotebookPen as ListIcon, FilePlus2 as AttentionIcon, FilePenLine as ReadyIcon } from 'lucide-react';
 import { notesHelp } from './help';
 import { Head, Link, useForm } from '@inertiajs/react';
 import {
@@ -42,26 +44,23 @@ export default function NotesIndex({
     return (
         <>
             <Head title={`Memo · ${organisation.name}`} />
-            <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 sm:p-8">
-                <div className="flex justify-end">
-                    <ContextHelp compact topic={notesHelp.list} />
-                </div>
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                    <SectionHeading eyebrow={organisation.name} title="Memo">
-                        Een eenvoudige plek voor korte notities, met dezelfde
-                        rechten in de werkruimte en API.
-                    </SectionHeading>
-                    {permissions.create && (
-                        <Button asChild>
-                            <Link href={`${base}/create`}>
-                                <Plus className="size-4" aria-hidden="true" />
-                                Notitie toevoegen
-                            </Link>
-                        </Button>
-                    )}
+            <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 p-3 sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                    <SectionHeading eyebrow={organisation.name} title="Memo" />
+                    <div className="flex flex-wrap items-center gap-2">
+                        <ContextHelp compact topic={notesHelp.list} />
+                        {permissions.create && (
+                            <Button asChild>
+                                <Link href={`${base}/create`}>
+                                    <Plus className="size-4" aria-hidden="true" />
+                                    Notitie toevoegen
+                                </Link>
+                            </Button>
+                        )}
+                    </div>
                 </div>
                 <form
-                    className="rounded-xl border border-border bg-card p-4"
+                    className="rounded-xl border border-border bg-card p-3"
                     onSubmit={(event) => {
                         event.preventDefault();
                         search.get(base, {
@@ -71,7 +70,7 @@ export default function NotesIndex({
                     }}
                 >
                     <Label htmlFor="notes-search">Zoeken op titel</Label>
-                    <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                    <div className="mt-1 flex items-center gap-2">
                         <Input
                             id="notes-search"
                             type="search"
@@ -80,7 +79,7 @@ export default function NotesIndex({
                                 search.setData('search', event.target.value)
                             }
                             maxLength={120}
-                            placeholder="Bijvoorbeeld: Welkom in Kampilo"
+                            placeholder="Zoek een notitie"
                             aria-invalid={Boolean(search.errors.search)}
                             aria-describedby={
                                 search.errors.search
@@ -94,7 +93,7 @@ export default function NotesIndex({
                             disabled={search.processing}
                         >
                             <Search className="size-4" aria-hidden="true" />
-                            {search.processing ? 'Zoeken…' : 'Zoeken'}
+                            <span className="sr-only sm:not-sr-only">{search.processing ? 'Zoeken…' : 'Zoeken'}</span>
                         </Button>
                     </div>
                     {search.errors.search && (
@@ -174,59 +173,67 @@ export default function NotesIndex({
                             )}
                     </EmptyState>
                 ) : (
-                    <section
-                        aria-label="Notities"
-                        className="overflow-hidden rounded-xl border border-border bg-card"
-                    >
-                        <div
-                            className="hidden grid-cols-[minmax(0,1fr)_7rem_11rem_4rem] gap-4 border-b border-border bg-muted px-6 py-3 text-xs font-semibold text-muted-foreground md:grid"
-                            aria-hidden="true"
-                        >
-                            <span>Titel</span>
-                            <span>Status</span>
-                            <span>Laatst gewijzigd</span>
-                            <span>Versie</span>
-                        </div>
-                        <ul className="divide-y divide-border">
-                            {records.data.map((record) => (
-                                <li
-                                    key={record.public_id}
-                                    className="grid min-w-0 gap-3 px-4 py-4 md:grid-cols-[minmax(0,1fr)_7rem_11rem_4rem] md:items-center md:gap-4 md:px-6"
+                    <ModuleList key={JSON.stringify([filters.status, filters.search, records.links.previous])} items={records.data}
+                        label="Memo · op deze pagina"
+                        all={{ name: 'Notities', icon: ListIcon }}
+                        attention={{ name: 'Eerste versie', icon: AttentionIcon, matches: (r) => r.version === 1 }}
+                        ready={{ name: 'Herwerkt', icon: ReadyIcon, matches: (r) => r.version > 1 }}>
+                        {(pageRows) => (
+                            <section
+                                aria-label="Notities"
+                                className="overflow-hidden rounded-xl border border-border bg-card"
+                            >
+                                <div
+                                    className="hidden grid-cols-[minmax(0,1fr)_7rem_11rem_4rem] gap-4 border-b border-border bg-muted px-6 py-3 text-xs font-semibold text-muted-foreground md:grid"
+                                    aria-hidden="true"
                                 >
-                                    <Link
-                                        href={`${base}/${record.public_id}`}
-                                        className="min-w-0 rounded-sm font-semibold text-primary-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
-                                    >
-                                        <span className="break-words">
-                                            {record.title}
-                                        </span>
-                                    </Link>
-                                    <div>
-                                        <StatusPill>
-                                            {record.status === 'active'
-                                                ? 'Actief'
-                                                : 'Gearchiveerd'}
-                                        </StatusPill>
-                                    </div>
-                                    <time
-                                        dateTime={record.updated_at}
-                                        className="text-sm text-muted-foreground"
-                                    >
-                                        <span className="md:hidden">
-                                            Gewijzigd:{' '}
-                                        </span>
-                                        {recordDate(record.updated_at)}
-                                    </time>
-                                    <p className="text-sm text-muted-foreground">
-                                        <span className="md:hidden">
-                                            Versie{' '}
-                                        </span>
-                                        {record.version}
-                                    </p>
-                                </li>
-                            ))}
-                        </ul>
-                    </section>
+                                    <span>Titel</span>
+                                    <span>Status</span>
+                                    <span>Laatst gewijzigd</span>
+                                    <span>Versie</span>
+                                </div>
+                                <ul className="divide-y divide-border">
+                                    {pageRows.map((record) => (
+                                        <li
+                                            key={record.public_id}
+                                            className="grid min-w-0 gap-3 px-4 py-4 md:grid-cols-[minmax(0,1fr)_7rem_11rem_4rem] md:items-center md:gap-4 md:px-6"
+                                        >
+                                            <Link
+                                                href={`${base}/${record.public_id}`}
+                                                className="min-w-0 rounded-sm font-semibold text-primary-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+                                            >
+                                                <span className="break-words">
+                                                    {record.title}
+                                                </span>
+                                            </Link>
+                                            <div>
+                                                <StatusPill>
+                                                    {record.status === 'active'
+                                                        ? 'Actief'
+                                                        : 'Gearchiveerd'}
+                                                </StatusPill>
+                                            </div>
+                                            <time
+                                                dateTime={record.updated_at}
+                                                className="text-sm text-muted-foreground"
+                                            >
+                                                <span className="md:hidden">
+                                                    Gewijzigd:{' '}
+                                                </span>
+                                                {recordDate(record.updated_at)}
+                                            </time>
+                                            <p className="text-sm text-muted-foreground">
+                                                <span className="md:hidden">
+                                                    Versie{' '}
+                                                </span>
+                                                {record.version}
+                                            </p>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </section>
+                        )}
+                    </ModuleList>
                 )}
                 {(records.links.next || records.links.previous) && (
                     <nav
