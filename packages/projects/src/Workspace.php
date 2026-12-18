@@ -55,18 +55,24 @@ final class Workspace implements ProjectWorkspace
         return ['reason' => 'role', 'assignmentUrl' => null];
     }
 
-    public function open(ExecutionContext $context, ProjectApp $app, string $project): ProjectRef
+    /** @return array{project:ProjectRef,redirect:?string} */
+    public function open(ExecutionContext $context, ProjectApp $app, string $project): array
     {
         $this->access->enter($context, $app, $app->open);
-        foreach ($this->routes($app) as $destination) {
+        $direct = $this->hasLandingPage($app);
+        foreach ($this->routes($app) as $name => $destination) {
             $reference = $this->allowedProject($context, $app, $project, $destination['action']);
             if ($reference !== null && $this->hasDestinationRights($context, $app, $reference, $destination['requires'] ?? [])) {
-                return $reference;
+                return ['project' => $reference, 'redirect' => $direct && ! $reference->archived
+                    ? route($name, ['organisation' => $context->organisationId, 'project' => $project], false) : null];
             }
         }
 
         if ($app->crew !== null) {
-            return $this->crew->open($context, $project, $app->slug);
+            $reference = $this->crew->open($context, $project, $app->slug);
+
+            return ['project' => $reference, 'redirect' => $direct && ! $reference->archived
+                ? $this->crewUrl($context, $project, $app->slug) : null];
         }
 
         abort(403, 'project_action_forbidden');
@@ -85,12 +91,17 @@ final class Workspace implements ProjectWorkspace
         $configuration = [];
         $groups = array_fill_keys([...array_keys($app->menuGroups), 'reports'], []);
         $links = [];
-        $destinations = $project === null || $project->archived ? [] : $this->destinations($context, $app, $project->id, $route);
+        $destinations = [];
+        $landing = null;
+        if ($project !== null && ! $project->archived) {
+            ['links' => $destinations, 'landing' => $landing] = $this->destinations($context, $app, $project->id, $route);
+            $home = $landing ?? $home;
+        }
         if ($project !== null && $project->archived && $app->crew !== null
             && $this->crew->permits(fn () => $this->crew->open($context, $project->id, $app->slug))) {
             $destinations[] = $this->link('Crew', $this->crewUrl($context, $project->id, $app->slug), $route === 'project-workspace.crew') + ['group' => isset($app->menuGroups['planning']) ? 'planning' : 'work'];
         }
-        if ($project === null || $destinations !== []) {
+        if ($project === null || ($destinations !== [] && $landing === null)) {
             $links[] = $this->link($project === null ? 'Projecten' : 'Overzicht', $home,
                 in_array($route, ['project-workspace.index', 'project-workspace.show'], true));
         }
@@ -203,8 +214,9 @@ final class Workspace implements ProjectWorkspace
         $help = [];
         if ($project !== null && ! $project->archived) {
             foreach ($this->registry->all() as $app) {
-                if ($this->destinations($context, $app, $project->id, '') !== []) {
-                    $apps[] = $this->link($app->name, route('project-workspace.show', [
+                $available = $this->destinations($context, $app, $project->id, '');
+                if ($available['links'] !== []) {
+                    $apps[] = $this->link($app->name, $available['landing'] ?? route('project-workspace.show', [
                         'organisation' => $context->organisationId, 'app' => $app->slug, 'project' => $project->id,
                     ], false));
 
@@ -236,7 +248,7 @@ final class Workspace implements ProjectWorkspace
         ], false);
     }
 
-    /** @return list<array{label:string,href:string,current:bool,group:string}> */
+    /** @return array{links:list<array{label:string,href:string,current:bool,group:string}>,landing:?string} */
     private function destinations(ExecutionContext $context, ProjectApp $app, string $project, string $currentRoute): array
     {
         try {
@@ -246,25 +258,71 @@ final class Workspace implements ProjectWorkspace
                 throw $error;
             }
 
-            return [];
+            return ['links' => [], 'landing' => null];
         }
         $links = [];
+        $reports = [];
+        $parameters = ['organisation' => $context->organisationId, 'project' => $project];
         foreach ($this->routes($app) as $route => $destination) {
             $reference = $this->allowedProject($context, $app, $project, $destination['action']);
-            if ($reference !== null && $this->hasDestinationRights($context, $app, $reference, $destination['requires'] ?? [])) {
-                $links[] = $this->link($destination['label'], route($route, ['organisation' => $context->organisationId, 'project' => $project], false), $route === $currentRoute)
-                    + ['group' => $destination['group']];
+            if ($reference === null || ! $this->hasDestinationRights($context, $app, $reference, $destination['requires'] ?? [])) {
+                continue;
+            }
+            $preserved = $this->preservedQuery($project, $destination['preserve'] ?? [], $destination['group'] === 'reports');
+            $current = $route === $currentRoute;
+            foreach ($currentRoute === '' ? [] : ($destination['reports'] ?? []) as $report) {
+                $target = $report['route'] ?? $route;
+                if (($target !== $route && ! $this->isProjectRoute($target))
+                    || ! $this->hasDestinationRights($context, $app, $reference, $report['requires'] ?? [])) {
+                    continue;
+                }
+                $active = $current && request()->routeIs($target)
+                    && array_all(array_keys($report['query']), fn (string $key): bool => request()->query($key) === $report['query'][$key]);
+                $reports[] = $this->link($report['label'], route($target, $parameters + $report['query'] + $preserved, false), $active)
+                    + ['group' => 'reports'];
+                if ($active) {
+                    $current = false;
+                }
+            }
+            $links[] = $this->link($destination['label'], route($route, $parameters + $preserved, false), $current)
+                + ['group' => $destination['group']];
+            if ($currentRoute === '') {
+                // The app switcher only needs the first accessible link.
+                return ['links' => $links, 'landing' => $this->hasLandingPage($app) ? $links[0]['href'] : null];
             }
         }
 
+        $landing = $links[0]['href'] ?? null;
         if ($app->crew !== null && $this->allowedProject($context, $app, $project, $app->crew['read']) !== null) {
             $crew = $this->link('Crew', $this->crewUrl($context, $project, $app->slug), $currentRoute === 'project-workspace.crew')
                 + ['group' => isset($app->menuGroups['planning']) ? 'planning' : 'work'];
-
-            return $crew['group'] === 'planning' ? [$crew, ...$links] : [...$links, $crew];
+            $landing ??= $crew['href'];
+            $links = $crew['group'] === 'planning' ? [$crew, ...$links] : [...$links, $crew];
         }
 
-        return $links;
+        return ['links' => [...$links, ...$reports], 'landing' => $this->hasLandingPage($app) ? $landing : null];
+    }
+
+    /**
+     * @param  list<string>  $keys
+     * @return array<string,string>
+     */
+    private function preservedQuery(string $project, array $keys, bool $report): array
+    {
+        if ($keys === [] || request()->route('project') !== $project) {
+            return [];
+        }
+        $query = [];
+        $defaults = $report ? request()->attributes->get('kampilo.project.reportQuery', []) : [];
+        foreach ($keys as $key) {
+            $value = request()->query($key, $defaults[$key] ?? null);
+            if (! is_string($value) || $value === '') {
+                return [];
+            }
+            $query[$key] = $value;
+        }
+
+        return $query;
     }
 
     private function allowedProject(ExecutionContext $context, ProjectApp $app, string $project, string $action): ?ProjectRef
@@ -286,16 +344,30 @@ final class Workspace implements ProjectWorkspace
         return array_all($actions, fn (string $action): bool => $this->allowedProject($context, $app, $project->id, $action) !== null);
     }
 
-    /** @return array<string,array{label:string,action:string,group:string,requires?:list<string>}> */
+    // Apps opt in to a direct project entry. The first permitted route is the fallback.
+    private function hasLandingPage(ProjectApp $app): bool
+    {
+        return array_any($app->destinations, static fn (array $destination): bool => $destination['landing'] ?? false);
+    }
+
+    /**
+     * @return array<string,array{label:string,action:string,group:string,requires?:list<string>,landing?:bool,preserve?:list<string>,
+     *     reports?:list<array{label:string,route?:string,query:array<string,string>,requires?:list<string>}>}>
+     */
     private function routes(ProjectApp $app): array
     {
-        return array_filter($app->destinations, static function (string $name): bool {
-            $route = Route::getRoutes()->getByName($name);
+        $routes = array_filter($app->destinations, $this->isProjectRoute(...), ARRAY_FILTER_USE_KEY);
 
-            return $route !== null && in_array('GET', $route->methods(), true)
-                && count($route->parameterNames()) === 2
-                && array_diff(['organisation', 'project'], $route->parameterNames()) === [];
-        }, ARRAY_FILTER_USE_KEY);
+        return array_filter($routes, static fn (array $destination): bool => $destination['landing'] ?? false) + $routes;
+    }
+
+    private function isProjectRoute(string $name): bool
+    {
+        $route = Route::getRoutes()->getByName($name);
+
+        return $route !== null && in_array('GET', $route->methods(), true)
+            && count($route->parameterNames()) === 2
+            && array_diff(['organisation', 'project'], $route->parameterNames()) === [];
     }
 
     /** @return array{label:string,href:string,current:bool} */

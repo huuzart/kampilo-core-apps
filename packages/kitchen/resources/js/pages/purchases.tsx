@@ -94,6 +94,13 @@ function quantity(value: number | null, unit: string) {
         : number.format(value) + ' ' + unit;
 }
 
+function purchaseShortage(row: Article) {
+    if (row.buy === null || row.needed === null) return null;
+    // Already bought quantities count towards the plan. Match the four decimal places of the stored units.
+    const gap = row.needed - row.stock - Math.max(row.buy, row.bought);
+    return Math.max(0, Math.round(gap * 10000) / 10000);
+}
+
 function editAmount(
     value: number | null | undefined,
     unit: string,
@@ -176,10 +183,12 @@ function PurchaseTable({
     rows,
     actions,
     menu,
+    archived = false,
 }: {
     rows: (Article | Ingredient)[];
     actions?: (row: Article) => ReactNode;
     menu?: string;
+    archived?: boolean;
 }) {
     return (
         <div className="overflow-x-auto rounded-lg border">
@@ -204,6 +213,7 @@ function PurchaseTable({
                 <tbody className="divide-y">
                     {rows.map((row) => {
                         const buy = row.buy ?? row.suggested;
+                        const shortage = archived ? null : purchaseShortage(row);
                         return (
                             <tr key={row.id} className="align-top">
                                 <th
@@ -216,6 +226,21 @@ function PurchaseTable({
                                             Standaardartikel
                                         </span>
                                     )}
+                                    {menu && row.needed === null && (
+                                        <p className="mt-1 max-w-56 text-xs font-medium text-amber-900 dark:text-amber-200">
+                                            Hoeveelheid onbekend. Controleer de porties via ‘In de keuken’.
+                                        </p>
+                                    )}
+                                    {shortage !== null && shortage > 0 && (
+                                        <div className="mt-1 grid max-w-56 min-w-36 gap-1 rounded bg-amber-100 px-2 py-1 text-xs font-normal text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+                                            <strong>{quantity(shortage, row.unit)} tekort na aankoop</strong>
+                                            {actions && (
+                                                <span className="print:hidden">
+                                                    Kies ‘Wijzigen’ en maak ‘Te kopen’ leeg voor het berekende voorstel.
+                                                </span>
+                                            )}
+                                        </div>
+                                    )}
                                 </th>
                                 <td className="px-3 py-3 whitespace-nowrap">
                                     {quantity(row.needed, row.unit)}
@@ -225,13 +250,12 @@ function PurchaseTable({
                                 </td>
                                 <td className="px-3 py-3 whitespace-nowrap">
                                     {quantity(buy, row.unit)}
-                                    {row.bought > 0 && buy !== null && (
+                                    {row.buy !== null && (
+                                        <span className="ml-1 text-xs text-muted-foreground">Vast</span>
+                                    )}
+                                    {row.bought > 0 && buy !== null && buy > row.bought && (
                                         <span className="text-muted-foreground block text-xs">
-                                            Nog{' '}
-                                            {quantity(
-                                                Math.max(0, buy - row.bought),
-                                                row.unit,
-                                            )}
+                                            Nog {quantity(buy - row.bought, row.unit)} volgens plan
                                         </span>
                                     )}
                                 </td>
@@ -573,6 +597,7 @@ export default function Purchases(props: Props) {
                                 {props.items.length > 0 ? (
                                     <PurchaseTable
                                         rows={props.items}
+                                        archived={archived}
                                         actions={
                                             canManage
                                                 ? (row) =>

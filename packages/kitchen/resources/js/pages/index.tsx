@@ -17,6 +17,11 @@ type Props = {
     pageUrl: string;
 };
 
+const reportDate = new Intl.DateTimeFormat('nl-BE', {
+    dateStyle: 'full',
+    timeZone: 'UTC',
+});
+
 function MealPicker({
     project,
     date,
@@ -74,6 +79,11 @@ function MealPicker({
                     Projectstandaard
                 </Button>
             )}
+            {date && (date !== day || time !== meal) && (
+                <p role="status" className="w-full text-sm text-muted-foreground">
+                    Klik op ‘Toon eetmoment’ om de aantallen bij te werken.
+                </p>
+            )}
         </form>
     );
 }
@@ -97,7 +107,20 @@ export default function ServingReport({ organisation, project, counts, date, tim
             </div>
             <MealPicker key={(date ?? '') + ':' + (time ?? '')} {...{ project, date, time, times, pageUrl }} />
             <Card>
-                <CardContent>
+                <CardContent className="grid gap-3">
+                    {date && time ? (
+                        <h3 className="text-lg font-semibold">
+                            {times[time]} · {reportDate.format(new Date(date))}
+                        </h3>
+                    ) : (
+                        <div>
+                            <h3 className="text-lg font-semibold">Projectstandaard</h3>
+                            <p className="text-sm text-muted-foreground">
+                                Deze telling houdt geen rekening met wijzigingen per dag of eetmoment.
+                                <span className="print:hidden"> Kies hierboven een dag en klik op ‘Toon eetmoment’ voor de aantallen van die maaltijd.</span>
+                            </p>
+                        </div>
+                    )}
                     <dl className="grid gap-3 sm:grid-cols-3">
                         {quantities.map(([label, total]) => (
                             <div key={label} className="rounded-lg border p-3">

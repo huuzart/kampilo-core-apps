@@ -54,7 +54,7 @@ test('Proviand displays decimal quantities with a comma and keeps their precisio
     assert.equal(localizeQuantityInput('2,5'), '2,5');
 });
 
-test('Proviand keeps the count order and colour for each dish across menu layouts and kitchen sheets', () => {
+test('Proviand keeps the count order and colour for each dish across menu layouts and kitchen sheets', async () => {
     const uiRequire = createRequire(new URL('../../packages/ui/package.json', import.meta.url));
     const { JSDOM } = uiRequire('jsdom');
     const shared = load('kitchen/shared', {
@@ -62,6 +62,7 @@ test('Proviand keeps the count order and colour for each dish across menu layout
         './kitchen-request': {},
     });
     const dependencies = {
+        './service-plan': await import('../../apps/core/resources/js/composition-pages/kitchen/service-plan.ts'),
         '@kampilo/ui/components/dialog': {},
         '@kampilo/ui/components/rich-text-viewer': {},
         './day-navigation': { DayNavigation: () => null },
@@ -162,4 +163,44 @@ test('Proviand keeps the count order and colour for each dish across menu layout
         assert.match(headers[5].textContent, /0 porties.*Vaste porties.*v1/);
         assert.deepEqual([...sheet.querySelectorAll('article h3')].map((h) => h.textContent), names);
     }
+});
+
+test('Proviand counts one plate per person across preferences, restrictions, filters and courses', async () => {
+    const { mainDishes, matchesPerson, propose, distribution } = await import(
+        '../../apps/core/resources/js/composition-pages/kitchen/service-plan.ts'
+    );
+    const dish = (id, group, course = 'main') => ({ id, group, course, fixed: null });
+    const person = (key, mealChoice, wishes, needs, conflicts = {}) => ({ key, name: key, mealChoice, wishes, needs, conflicts });
+    const a = person('Ada', 'needs', ['vegetarian'], [
+        { type: 'allergy', substance: 'peanuts' }, { type: 'intolerance', substance: 'milk' },
+    ]);
+    const b = person('Bea', 'needs', [], [{ type: 'allergy', substance: 'soy' }], { x: ['Soja'] });
+    const c = person('Cam', 'vegi', ['vegetarian'], []);
+    const dishes = [dish('soup', null, 'starter'), dish('regular', 'ordinary'), dish('v', 'vegi'), dish('x', 'needs'), dish('y', 'needs')];
+    const sheet = { dishes, total: 59, groups: { ordinary: 56, needs: 2, vegi: 1 } };
+    const data = { sheet, people: [a, b, c] };
+    assert.deepEqual(mainDishes(dishes), dishes.slice(1));
+    for (const type of ['combined', 'intolerance', 'need/milk', 'wish/vegetarian', 'allergy']) {
+        assert.equal(matchesPerson(a, type, 'aDA'), true);
+    }
+    assert.equal(matchesPerson(a, 'need/soy', ''), false);
+    assert.deepEqual(data.people.filter((p) => matchesPerson(p, 'combined', '')), [a]);
+    const draft = propose(data);
+    assert.deepEqual(draft, { ordinary: 'regular', selected: { Ada: '', Bea: '', Cam: 'v' } });
+    assert.equal(distribution(data, draft).missing, 2);
+    draft.selected.Ada = 'x';
+    draft.selected.Bea = 'x';
+    assert.equal(distribution(data, draft).ready, false);
+    draft.selected.Bea = 'y';
+    assert.equal(distribution(data, draft).ready, true);
+    assert.deepEqual(distribution(data, draft).portions, { regular: 56, v: 1, x: 1, y: 1 });
+    draft.selected.Ada = 'v';
+    assert.deepEqual(distribution(data, draft).portions, { regular: 56, v: 2, x: 0, y: 1 });
+    assert.equal(distribution({ ...data, people: null }, draft).ready, false);
+    const evening = { sheet: { ...sheet, total: 120, groups: { ordinary: 118, needs: 1, vegi: 1 } }, people: [a, c] };
+    assert.deepEqual(distribution(evening, draft).portions, { regular: 118, v: 2, x: 0, y: 0 });
+    assert.equal(distribution(data, { ...draft, ordinary: 'v' }).ready, false);
+    assert.equal(distribution({ ...data, sheet: { ...sheet, dishes: [{ ...dishes[1], fixed: 55 }, ...dishes.slice(2)] } }, draft).ready, false);
+    assert.deepEqual(propose({ ...data, confirmed: true, ordinary: draft.ordinary,
+        assignments: Object.entries(draft.selected).map(([key, dish]) => ({ key, dish })) }), draft);
 });

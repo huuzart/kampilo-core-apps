@@ -84,7 +84,11 @@ final class KitchenRetention
                     ->whereColumn('kitchen_crew_preferences.organisation_id', 'kitchen_project_retention.organisation_id')
                     ->whereColumn('kitchen_crew_preferences.project_id', 'kitchen_project_retention.project_id')
                     ->whereNotNull('kitchen_crew_preferences.category')
-                    ->where('kitchen_crew_preferences.expires_on', '>', self::today())));
+                    ->where('kitchen_crew_preferences.expires_on', '>', self::today()))
+                ->orWhereExists(fn (Builder $plans) => $plans->from('kitchen_service_plans')
+                    ->whereColumn('kitchen_service_plans.organisation_id', 'kitchen_project_retention.organisation_id')
+                    ->whereColumn('kitchen_service_plans.project_id', 'kitchen_project_retention.project_id')
+                    ->where('kitchen_service_plans.expires_on', '>', self::today())));
         }
 
         return $rows->where('expires_on', '>', self::today())->where('expires_on', '<=', self::warningCeiling());
@@ -92,7 +96,7 @@ final class KitchenRetention
 
     private function reDatePeople(string $organisation, string $project, string $expiry): void
     {
-        foreach (['kitchen_eaters', 'kitchen_crew_preferences'] as $table) {
+        foreach (['kitchen_eaters', 'kitchen_crew_preferences', 'kitchen_service_plans'] as $table) {
             DB::table($table)->where('organisation_id', $organisation)->where('project_id', $project)
                 ->where('expires_on', '>', self::today())->update(['expires_on' => $expiry]);
         }
@@ -112,6 +116,8 @@ final class KitchenRetention
 
         $preferences = DB::table('kitchen_crew_preferences')->where('expires_on', '<=', $today)->orderBy('expires_on')->limit(1000)->delete();
 
-        return $contact + $eaters + $preferences;
+        $plans = DB::table('kitchen_service_plans')->where('expires_on', '<=', $today)->orderBy('expires_on')->limit(1000)->delete();
+
+        return $contact + $eaters + $preferences + $plans;
     }
 }

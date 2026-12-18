@@ -12,7 +12,10 @@ use Kampilo\Contracts\ProjectCrew;
 use Kampilo\Contracts\ProjectRef;
 use stdClass;
 
-/** @phpstan-type Person array{id:string,contactId:string,startsOn:?string,endsOn:?string} */
+/**
+ * @phpstan-type Person array{id:string,contactId:string,startsOn:?string,endsOn:?string}
+ * @phpstan-type ServicePerson array{contactId:string,name:string,mealChoice:'ordinary'|'vegi'|'needs'|'undecided',wishes:list<string>,otherWish:?string,needs:list<array{name:string,type:'allergy'|'intolerance',substance:string}>,instruction:?string,projectInstruction:?string,changed:bool}
+ */
 final class CrewMeals
 {
     public function __construct(
@@ -60,12 +63,30 @@ final class CrewMeals
         ], $people);
     }
 
-    /** @return array<string,array<string,bool>> */
-    public function choices(ExecutionContext $context, ProjectRef $project): array
+    /**
+     * @param  list<string>|string|null  $meal
+     * @return array<string,array<string,bool>>
+     */
+    public function choices(ExecutionContext $context, ProjectRef $project, array|string|null $meal = null): array
     {
+        $chunks = [null];
+        if ($meal !== null) {
+            $slots = ['default' => true];
+            foreach ((array) $meal as $key) {
+                $slots[substr($key, 0, 10)] = true;
+                $slots[$key] = true;
+            }
+            $chunks = array_chunk(array_keys($slots), 250);
+        }
         $choices = [];
-        foreach ($this->query('attendance', $context, $project->id)->get() as $row) {
-            $choices[$row->participant_id][$row->meal] = (bool) $row->present;
+        foreach ($chunks as $chunk) {
+            $rows = $this->query('attendance', $context, $project->id);
+            if ($chunk !== null) {
+                $rows->whereIn('meal', $chunk);
+            }
+            foreach ($rows->get(['participant_id', 'meal', 'present']) as $row) {
+                $choices[$row->participant_id][$row->meal] = (bool) $row->present;
+            }
         }
 
         return $choices;
@@ -103,7 +124,7 @@ final class CrewMeals
     {
         $configured = $this->configured($context, $project);
         $eaters = array_filter($configured, static fn (array $row): bool => $row['category'] !== null);
-        $choices = $eaters === [] ? [] : $this->choices($context, $project);
+        $choices = $eaters === [] ? [] : $this->choices($context, $project, $meals);
         $legacy = $this->legacyAttendance($context, $project, $meals, $eaters);
         $result = [];
         foreach ($meals as $meal) {
@@ -129,7 +150,7 @@ final class CrewMeals
         }
         $people = array_column($eaters, 'person');
         $contacts = $this->contacts->people($context, array_column($people, 'contactId'));
-        $choices = $this->choices($context, $project);
+        $choices = $this->choices($context, $project, $meal);
         $legacy = $this->legacyAttendance($context, $project, [$meal], $eaters);
         $result = [];
         foreach ($eaters as $entry) {
@@ -144,6 +165,93 @@ final class CrewMeals
         }
 
         return $result;
+    }
+
+    /** @return list<ServicePerson> */
+    public function servicePeople(ExecutionContext $context, ProjectRef $project, string $meal): array
+    {
+        return $this->servicePeopleFor($context, $project, [$meal])[$meal];
+    }
+
+    /**
+     * @param  list<string>  $meals
+     * @return array<string,list<ServicePerson>>
+     */
+    public function servicePeopleFor(ExecutionContext $context, ProjectRef $project, array $meals): array
+    {
+        $result = array_fill_keys($meals, []);
+        if ($result === [] || $project->organisationId !== $context->organisationId
+            || $this->retention->projectExpiry($project) <= KitchenRetention::today()) {
+            return $result;
+        }
+        $meals = array_keys($result);
+        $eaters = $this->configured($context, $project);
+        if ($eaters === []) {
+            return $result;
+        }
+        $choices = $this->choices($context, $project, $meals);
+        $legacy = $this->legacyAttendance($context, $project, $meals, $eaters);
+        $present = [];
+        $people = [];
+        foreach ($eaters as $index => $entry) {
+            $row = self::servicePerson([
+                'contactId' => $entry['person']['contactId'], 'name' => '', 'changed' => false,
+                'projectInstruction' => $entry['projectInstruction'],
+            ] + $entry['details'], $entry['category'] ?? 'ordinary', $entry['vegiChoice']);
+            if ($row === null) {
+                continue;
+            }
+            foreach ($meals as $meal) {
+                if ($this->present($entry['person'], $meal, $choices, $entry['legacy'], $legacy)) {
+                    $present[$index][] = $meal;
+                }
+            }
+            if (isset($present[$index])) {
+                $people[$index] = $row;
+            }
+        }
+        if ($people === []) {
+            return $result;
+        }
+        $contacts = $this->contacts->people($context, array_column($people, 'contactId'));
+        foreach ($people as $index => $row) {
+            $row['name'] = $contacts[$row['contactId']]->displayName ?? 'Contact niet meer beschikbaar';
+            foreach ($present[$index] as $meal) {
+                $result[$meal][] = $row;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * The serving category is exclusive. A separate vegi choice still matters when plating a needs portion.
+     *
+     * @param array<string,mixed> $details
+     * @param 'ordinary'|'vegi'|'needs'|'undecided' $category
+     * @return ServicePerson|null
+     */
+    public static function servicePerson(array $details, string $category, bool $vegiChoice): ?array
+    {
+        $wishes = $details['wishes'];
+        if (($vegiChoice || $category === 'vegi') && array_intersect(['vegetarian', 'vegan'], $wishes) === []) {
+            $wishes[] = 'vegetarian';
+        }
+        if ($category === 'ordinary' && ! ($details['changed'] ?? false) && $wishes === [] && $details['needs'] === []
+            && trim((string) ($details['otherWish'] ?? '')) === '' && trim((string) ($details['instruction'] ?? '')) === ''
+            && trim((string) ($details['projectInstruction'] ?? '')) === '') {
+            return null;
+        }
+
+        return [
+            'contactId' => $details['contactId'], 'name' => $details['name'], 'mealChoice' => $category,
+            'wishes' => $wishes, 'otherWish' => $details['otherWish'] ?? null,
+            'needs' => array_map(static fn (array $need): array => [
+                'name' => $need['name'], 'type' => $need['type'], 'substance' => $need['substance'],
+            ], $details['needs']),
+            'instruction' => $details['instruction'] ?? null, 'projectInstruction' => $details['projectInstruction'] ?? null,
+            'changed' => $details['changed'],
+        ];
     }
 
     public function savePreference(ExecutionContext $context, ProjectRef $project, string $participant, ?string $category, int $version): void
@@ -200,7 +308,7 @@ final class CrewMeals
         return $this->crew->participants($context, $project, KitchenAccess::APP);
     }
 
-    /** @return list<array{person:Person,selection:('vegi'|'needs'|null),category:('vegi'|'needs'|null),details:array<string,mixed>,version:int,legacy:?stdClass,automatic:bool}> */
+    /** @return list<array{person:Person,selection:('vegi'|'needs'|null),category:('vegi'|'needs'|null),details:array<string,mixed>,version:int,legacy:?stdClass,automatic:bool,vegiChoice:bool,projectInstruction:?string}> */
     private function configured(ExecutionContext $context, ProjectRef $project): array
     {
         $people = $this->participants($context, $project);
@@ -232,6 +340,8 @@ final class CrewMeals
                 default => $profileCategory === 'vegi' || $previous === 'vegi' ? 'vegi' : null,
             };
             $result[] = ['person' => $person, 'selection' => $selection, 'category' => $selection,
+                'vegiChoice' => $pref !== null ? $pref->category === 'vegi' : ($old->meal_choice ?? null) === 'vegi',
+                'projectInstruction' => ($old->contact_id ?? null) === $person['contactId'] ? ($confirmed['projectInstruction'] ?? null) : null,
                 'details' => $profile, 'version' => (int) ($pref->version ?? 0), 'legacy' => $old, 'automatic' => $automatic];
         }
 

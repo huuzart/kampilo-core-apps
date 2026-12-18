@@ -427,6 +427,7 @@ export default function Day(props: Props) {
                             projectUrl={`${root}/projects/${project.id}`}
                             selection={breakdown}
                             mealLabel={times[breakdown.time]}
+                            canMenu={canMenu}
                             onClose={() => setBreakdown(null)}
                         />
                     )}

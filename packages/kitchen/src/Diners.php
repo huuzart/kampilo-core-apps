@@ -12,6 +12,7 @@ use Kampilo\Contracts\ProjectRef;
 use stdClass;
 
 /**
+ * @phpstan-import-type ServicePerson from CrewMeals
  * @phpstan-type ServingCounts array{ordinary:?int,special:?int,total:?int,defaultOrdinary:int,override:?int,totalOverride:?int,version:int,expired:bool,vegi:?int,needs:?int,undecided:?int,children:?int,source:string}
  */
 final class Diners
@@ -88,20 +89,9 @@ final class Diners
 
                 continue;
             }
-            $vegi = $crew[$meal]['vegi'] ?? 0;
-            $needs = $crew[$meal]['needs'] ?? 0;
-            if ($totalOverride !== null) {
-                $special = $vegi + $needs;
-                $result[$meal] = $source + [
-                    'ordinary' => max(0, $totalOverride - $special), 'special' => $special, 'total' => max($totalOverride, $special),
-                    'vegi' => $vegi, 'needs' => $needs, 'undecided' => 0, 'children' => null,
-                ];
-
-                continue;
-            }
             $totals = $base;
-            $totals['vegi'] += $vegi;
-            $totals['needs'] += $needs;
+            $totals['vegi'] += $crew[$meal]['vegi'] ?? 0;
+            $totals['needs'] += $crew[$meal]['needs'] ?? 0;
             foreach ($overrides->get($meal, []) as $presence) {
                 if (! isset($people[$presence->eater_id])) {
                     continue;
@@ -112,10 +102,12 @@ final class Diners
                 $totals['children'] += $delta * $child;
             }
             $special = $totals['vegi'] + $totals['needs'] + $totals['undecided'];
+            // Apply attendance before splitting an inclusive total, regardless of the active roster.
+            $ordinary = $totalOverride === null ? $legacy + $totals['ordinary'] : max(0, $totalOverride - $special);
             $result[$meal] = $source + [
-                'ordinary' => $legacy + $totals['ordinary'], 'special' => $special, 'total' => $legacy + $totals['ordinary'] + $special,
+                'ordinary' => $ordinary, 'special' => $special, 'total' => $ordinary + $special,
                 'vegi' => $totals['vegi'], 'needs' => $totals['needs'], 'undecided' => $totals['undecided'],
-                'children' => $legacy > 0 ? null : $totals['children'],
+                'children' => $totalOverride !== null || $legacy > 0 ? null : $totals['children'],
             ];
         }
 
@@ -155,15 +147,59 @@ final class Diners
     /** @return 'ordinary'|'vegi'|'needs'|'undecided' */
     private function category(stdClass $row): string
     {
-        $diet = DietDetails::reveal($row->confirmed);
+        return $this->confirmedCategory($row->meal_choice, DietDetails::reveal($row->confirmed));
+    }
+
+    /**
+     * @param array<string,mixed> $diet
+     * @return 'ordinary'|'vegi'|'needs'|'undecided'
+     */
+    private function confirmedCategory(string $choice, array $diet): string
+    {
         if ($diet['needs'] !== []) {
             return 'needs';
         }
-        if ($row->meal_choice === 'vegi' || array_intersect(['vegetarian', 'vegan'], $diet['wishes']) !== []) {
+        if ($choice === 'vegi' || array_intersect(['vegetarian', 'vegan'], $diet['wishes']) !== []) {
             return 'vegi';
         }
 
-        return $row->meal_choice === 'ordinary' ? 'ordinary' : 'undecided';
+        return $choice === 'ordinary' ? 'ordinary' : 'undecided';
+    }
+
+    /** @return list<ServicePerson> */
+    public function servicePeople(ExecutionContext $context, ProjectRef $project, string $meal): array
+    {
+        return $this->servicePeopleFor($context, $project, [$meal])[$meal];
+    }
+
+    /**
+     * @param  list<string>  $meals
+     * @return array<string,list<ServicePerson>>
+     */
+    public function servicePeopleFor(ExecutionContext $context, ProjectRef $project, array $meals): array
+    {
+        $result = array_fill_keys($meals, []);
+        if ($result === [] || $project->organisationId !== $context->organisationId) {
+            return $result;
+        }
+        if ($this->crew->ownsPortions($context, $project)) {
+            return $this->crew->servicePeopleFor($context, $project, $meals);
+        }
+        if ($this->expired($project)) {
+            return $result;
+        }
+
+        foreach (array_keys($result) as $meal) {
+            foreach ($this->legacyNames($context, $project, $meal, true) as $person) {
+                $category = $this->confirmedCategory($person['mealChoice'], $person);
+                $row = CrewMeals::servicePerson($person, $category, $person['mealChoice'] === 'vegi');
+                if ($row !== null) {
+                    $result[$meal][] = $row;
+                }
+            }
+        }
+
+        return $result;
     }
 
     /** @return list<array<string,mixed>> */
@@ -283,11 +319,11 @@ final class Diners
             abort_if(! $inclusive && $this->usesRoster($context, $id), 409, 'kitchen_roster_active');
             abort_if($inclusive && $this->expired($project), 404);
             $meals = array_map(fn (array $change): string => Meal::key($project, $date, $change['time']), $changes);
-            $special = $inclusive ? $this->crew->counts($context, $project, $meals)['meals'] : [];
+            $current = $inclusive ? $this->servingsFor($context, $project, $meals) : [];
             $rows = $this->counts($context, $id);
             foreach ($changes as $key => ['ordinary' => $value, 'version' => $version]) {
                 $meal = $meals[$key];
-                if ($inclusive && $value !== null && $value < array_sum($special[$meal])) {
+                if ($inclusive && $value !== null && $value < ($current[$meal]['special'] ?? 0)) {
                     throw ValidationException::withMessages(['changes.'.$key.'.total' => 'Het totaal kan niet lager zijn dan het aantal speciale porties.']);
                 }
                 abort_if($value === null && $meal === 'default', 422, 'kitchen_default_count_required');

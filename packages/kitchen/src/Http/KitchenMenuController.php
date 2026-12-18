@@ -45,7 +45,9 @@ final class KitchenMenuController
         $this->access->project($context, $project, KitchenAccess::TOTALS, $archive);
         $today = KitchenRetention::today();
         $inProject = $ref->startsOn !== null && $ref->endsOn !== null && $today >= $ref->startsOn && $today <= $ref->endsOn;
-        $view = $input['view'] ?? ($print || $request->routeIs('kitchen.api.*') || isset($input['date']) || isset($input['time'])
+        $api = $request->routeIs('kitchen.api.*');
+        $times = $api ? Meal::DAY_TIMES : Meal::TIMES;
+        $view = $input['view'] ?? ($print || $api || isset($input['date']) || isset($input['time'])
             ? 'meal' : ($inProject ? 'today' : 'full'));
         if ($view === 'today' && ! $inProject) {
             $view = 'full';
@@ -61,18 +63,18 @@ final class KitchenMenuController
         $canReadDiets = $canPeople && $this->access->permitsProject($context, $ref, KitchenAccess::NAMES);
         $data = [
             'project' => ['id' => $ref->id, 'name' => $ref->name, 'startsOn' => $ref->startsOn, 'endsOn' => $ref->endsOn],
-            'date' => $date, 'time' => $time, 'times' => Meal::DAY_TIMES, 'archive' => $archive, 'print' => $print,
+            'date' => $date, 'time' => $time, 'times' => $times, 'archive' => $archive, 'print' => $print,
             'view' => $view, 'today' => $inProject ? $today : null, 'focus' => $input['focus'] ?? null, 'canPeople' => $canPeople && ! $archive,
             'sheet' => $view !== 'meal' || $meal === null ? null : $this->menu->sheet($context, $ref, $meal),
             'days' => $view === 'meal' || $ref->startsOn === null || $ref->endsOn === null ? [] : $this->menu->overview(
-                $context, $ref, $view === 'today' ? $today : $ref->startsOn, $view === 'today' ? $today : $ref->endsOn,
+                $context, $ref, $view === 'today' ? $today : $ref->startsOn, $view === 'today' ? $today : $ref->endsOn, $times,
             ),
             'canPlan' => $canPlan, 'choices' => $canPlan ? $this->cookbook->choices($context) : [],
             'canNeedsDetail' => ! $print && ! $archive && $canReadDiets,
             'canNamesReport' => $canReadDiets
                 && $this->access->permitsProject($context, $ref, KitchenAccess::REPORT_NAMES),
         ];
-        if ($request->routeIs('kitchen.api.*') || $request->expectsJson()) {
+        if ($api || $request->expectsJson()) {
             return response()->json($data, 200, ['Cache-Control' => 'private, no-store']);
         }
 

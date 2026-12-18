@@ -1,5 +1,6 @@
-import { Head } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { ContextHelp, SectionHeading } from '@kampilo/ui';
+import { Button } from '@kampilo/ui/components/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@kampilo/ui/components/dialog';
 import { useEffect, useState, type ReactNode } from 'react';
 import { kitchenRequest } from './kitchen-request';
@@ -299,12 +300,13 @@ export function MealPortions({
 }
 
 export function MealPortionsDialog({
-    projectUrl, selection, mealLabel, archive, onClose,
+    projectUrl, selection, mealLabel, archive, canMenu, onClose,
 }: {
     projectUrl: string;
     selection: MealBreakdown;
     mealLabel: string;
     archive?: boolean;
+    canMenu?: boolean;
     onClose: () => void;
 }) {
     return (
@@ -312,6 +314,16 @@ export function MealPortionsDialog({
             <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-md">
                 <DialogTitle>Eters · {mealLabel}</DialogTitle>
                 <DialogDescription>{portionDate.format(new Date(selection.date))}</DialogDescription>
+                {!archive && canMenu && (
+                    <Button asChild>
+                        <Link href={projectUrl + '/service?' + new URLSearchParams({
+                            date: selection.date,
+                            time: selection.time,
+                        })}>
+                            In de keuken
+                        </Link>
+                    </Button>
+                )}
                 <MealPortions projectUrl={projectUrl} selection={selection} archive={archive} />
             </DialogContent>
         </Dialog>

@@ -16,6 +16,8 @@ import { selectClass } from './diet-fields';
 import { kitchenRequest, KitchenRequestError } from './kitchen-request';
 import {
     countColumns,
+    DietSummary,
+    wishes,
     Feedback,
     kitchen,
     KitchenScreen,
@@ -27,6 +29,8 @@ import {
     type MealMoment,
     type Organisation,
 } from './shared';
+
+import { distribution, mainDishes, matchesPerson, propose, type Allocation, type ServicePerson } from './service-plan';
 
 type View = 'full' | 'today' | 'meal';
 type Group = MealGroup;
@@ -70,6 +74,7 @@ type Cell = {
 };
 type Day = { date: string; moments: Cell[] };
 type Sheet = {
+    review?: boolean;
     total: number | null;
     groups: Record<Group, number | null>;
     dishes: Dish[];
@@ -154,6 +159,8 @@ function orderedDishes<T extends Card>(dishes: readonly T[]): T[] {
 
 function groupLabel(dish: Card): string {
     const column = dishColumn(dish);
+    if (column.key === 'needs') return 'Allergie of intolerantie';
+    if (column.key === 'ordinary') return 'Gewoon';
     return column.key === 'total' ? 'Iedereen' : column.label;
 }
 
@@ -735,6 +742,7 @@ function KitchenMenu(props: Props) {
                     )}
                     {view === 'meal' && sheet && (
                         <>
+                            {sheet.review && <p role="alert">Porties nog te verdelen. Controleer de gerechten via ‘In de keuken’.</p>}
                             {!print && currentMeal && (
                                 <div className="flex flex-wrap items-end gap-3">
                                     <DayNavigation
@@ -801,6 +809,9 @@ function KitchenMenu(props: Props) {
                                             ))}
                                         </select>
                                     </label>
+                                    {!archive && <Button variant="outline" asChild>
+                                        <Link href={projectUrl + '/service?' + new URLSearchParams(currentMeal)}>In de keuken</Link>
+                                    </Button>}
                                     {canPlan && (
                                         <Button
                                             onClick={() => edit(currentMeal)}
@@ -840,6 +851,7 @@ function KitchenMenu(props: Props) {
                     )}
                     {breakdown && (
                         <MealPortionsDialog
+                            canMenu
                             projectUrl={projectUrl}
                             selection={breakdown}
                             mealLabel={times[breakdown.time] ?? 'Tussendoortje voormiddag'}
@@ -1206,7 +1218,399 @@ function KitchenMenu(props: Props) {
     );
 }
 
-export default function MenuPage(props: Props) {
+type ServiceProps = Pick<Props, 'organisation' | 'project' | 'date' | 'time' | 'times'> & {
+    service: true;
+    mode: 'cook' | 'serve';
+};
+type ServiceMeal = {
+    sheet: Sheet;
+    people: ServicePerson[] | null;
+    expired: boolean;
+    totalOverride: number | null;
+    stale: boolean;
+    confirmed?: boolean;
+    canSave: boolean;
+    version?: number;
+    stamp?: string;
+    assignments?: { key: string; dish: string }[];
+    ordinary?: string | null;
+};
+
+function PersonNeeds({ person }: { person: ServicePerson }) {
+    return (
+        <div className="min-w-0 space-y-1 break-words">
+            <h4 className="font-semibold">{person.name}</h4>
+            <DietSummary diet={person} />
+            {person.projectInstruction && <p className="text-sm whitespace-pre-wrap">{person.projectInstruction}</p>}
+            {person.mealChoice === 'undecided' && <p>Maaltijdkeuze nog onbekend</p>}
+            {person.changed && <strong className="text-destructive">Fiche gewijzigd. Controleer eerst de gegevens bij Eters.</strong>}
+        </div>
+    );
+}
+
+function RecipeDetails({ dish }: { dish: Dish }) {
+    return (
+        <details className="min-w-0">
+            <summary className="cursor-pointer py-2 font-medium underline">Recept en bereiding · {dish.name}</summary>
+            <DishSheet dish={dish} showTitle={false} />
+        </details>
+    );
+}
+
+function ServiceView({ organisation, project, date, time, times, mode: initial }: ServiceProps) {
+    const base = kitchen(organisation.id) + '/projects/' + project.id;
+    const query = new URLSearchParams({ date: date ?? '', time }).toString();
+    const url = base + '/service/meal';
+    const [mode, setMode] = useState(initial);
+    const [meal, setMeal] = useState<ServiceMeal | null>(null);
+    const [draft, setDraft] = useState<Allocation>({ ordinary: '', selected: {} });
+    const [type, setType] = useState('');
+    const [search, setSearch] = useState('');
+    const [checked, setChecked] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [dirty, setDirty] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [printing, setPrinting] = useState(false);
+    const [served, setServed] = useState<string[]>([]);
+    const sequence = useRef(0);
+
+    const refresh = useCallback(async (payload?: unknown) => {
+        if (!date) return;
+        const id = ++sequence.current;
+        setBusy(true);
+        setError(null);
+        if (!payload) setMeal(null);
+        try {
+            const result = payload
+                ? await kitchenRequest<ServiceMeal>(url, 'PUT', payload)
+                : await kitchenRequest<ServiceMeal>(url + '?' + query);
+            if (sequence.current !== id) return;
+            setMeal(result);
+            setDraft(propose(result));
+            setServed([]);
+            setChecked(false);
+            setDirty(false);
+            if (!result.people?.length) {
+                setSearch('');
+                setType('');
+            }
+            if (!result.people) setMode('cook');
+        } catch (reason) {
+            if (sequence.current !== id) return;
+            if (!(reason instanceof KitchenRequestError) || reason.status !== 422) setMeal(null);
+            setError(reason instanceof KitchenRequestError ? reason.message : 'Laden mislukt. Vernieuw de maaltijd.');
+        } finally {
+            if (sequence.current === id) setBusy(false);
+        }
+    }, [date, url, query]);
+
+    useEffect(() => {
+        void refresh();
+        const clear = () => {
+            ++sequence.current;
+            setMeal(null);
+            setSearch('');
+            setType('');
+        };
+        const restore = (event: PageTransitionEvent) => { if (event.persisted) void refresh(); };
+        window.addEventListener('pagehide', clear);
+        window.addEventListener('pageshow', restore);
+        return () => {
+            ++sequence.current;
+            window.removeEventListener('pagehide', clear);
+            window.removeEventListener('pageshow', restore);
+        };
+    }, [refresh]);
+
+    // Re-check the active meal when a cook returns from another tab. Preserve
+    // an unsaved selection only while the data and the permissions still match.
+    useEffect(() => {
+        if (!meal || !date || busy || printing) return;
+        let current = true;
+        const recheck = async () => {
+            if (document.visibilityState !== 'visible') return;
+            try {
+                const fresh = await kitchenRequest<ServiceMeal>(url + '?' + query);
+                if (!current) return;
+                if (fresh.stamp !== meal.stamp || fresh.version !== meal.version || fresh.canSave !== meal.canSave || !fresh.people) {
+                    setDraft(propose(fresh));
+                    setServed([]);
+                    setChecked(false);
+                    setDirty(false);
+                    setSearch('');
+                    setType('');
+                    if (!fresh.people) setMode('cook');
+                    setMeal(fresh);
+                }
+            } catch {
+                if (current) {
+                    setMeal(null);
+                    setError('Controle mislukt. Vernieuw de maaltijd.');
+                }
+            }
+        };
+        document.addEventListener('visibilitychange', recheck);
+        return () => {
+            current = false;
+            document.removeEventListener('visibilitychange', recheck);
+        };
+    }, [meal, date, busy, printing, query, url]);
+
+    const selectMeal = (day: string, slot = time) =>
+        base + '/service?' + new URLSearchParams({ date: day, time: slot, mode });
+    const people = meal?.people ?? [];
+    const dishes = orderedDishes(meal?.sheet.dishes ?? []);
+    const mains = mainDishes(dishes);
+    const visible = people.filter((p) => matchesPerson(p, type, search));
+    const substances = new Map(people.flatMap((p) => p.needs.map((n) => [n.substance, n.name] as const)));
+    const allocation = meal && distribution(meal, draft);
+    const active = Boolean(meal?.confirmed && !dirty);
+    const hasPlan = people.length > 0 || meal?.sheet.review || meal?.stale || meal?.confirmed;
+    const editable = Boolean(meal?.canSave && hasPlan);
+    const filtered = people.length > 0 && Boolean(type || search.trim());
+    const changed = people.some((p) => p.changed);
+    const showPreview = Boolean(editable && allocation?.ready && !active && !changed);
+    const prepared = (dish: Dish): Dish => {
+        const portions = allocation?.portions[dish.id];
+        if (!showPreview || portions === undefined) return dish;
+        return { ...dish, portions, ingredients: dish.ingredients.map((item) => ({
+            ...item, quantity: item.baseQuantity * portions / dish.baseServings,
+        })) };
+    };
+    const update = (next: Allocation) => {
+        setDraft(next);
+        setServed([]);
+        setChecked(false);
+        setDirty(true);
+        setError(null);
+    };
+    const confirmPlan = () => {
+        if (!meal || !allocation?.ready || !checked || !editable || changed || busy) return;
+        void refresh({
+            date, time, checked, version: meal.version, stamp: meal.stamp, ordinary: draft.ordinary || null,
+            assignments: people.map(({ key }) => ({ key, dish: draft.selected[key] })),
+        });
+    };
+    const printNames = async () => {
+        if (!meal || !active || busy) return;
+        setBusy(true);
+        setError(null);
+        const id = ++sequence.current;
+        try {
+            const fresh = await kitchenRequest<ServiceMeal>(url + '?' + query);
+            if (sequence.current !== id) return;
+            if (!fresh.people || !fresh.confirmed || fresh.version !== meal.version || fresh.stamp !== meal.stamp) {
+                setMeal(null);
+                setError('De gegevens of je toegang zijn gewijzigd. Vernieuw voor je afdrukt.');
+                return;
+            }
+            flushSync(() => setPrinting(true));
+            window.print();
+        } catch {
+            if (sequence.current === id) {
+                setMeal(null);
+                setError('De namen konden niet opnieuw gecontroleerd worden. Vernieuw de maaltijd.');
+            }
+        } finally {
+            setPrinting(false);
+            if (sequence.current === id) setBusy(false);
+        }
+    };
+    const dishName = (id: string) => mains.find((d) => d.id === id)?.name ?? 'Nog te kiezen';
+    const review = people.length > 0 && !active;
+    const mainTotal = mains.reduce((sum, d) => sum + (d.portions ?? 0), 0);
+    const mismatch = meal && mains.length > 0 && !meal.stale && meal.sheet.total !== null &&
+        mains.every((d) => d.portions !== null) && mainTotal !== meal.sheet.total;
+    const title = date ? dateLabel(date) + ' · ' + times[time] : project.name;
+    return (
+        <KitchenScreen organisation={organisation} title="In de keuken"
+            description="Kies een maaltijd. Bekijk de recepten bij Koken en controleer bij Uitdelen wie welk hoofdgerecht krijgt.">
+            {!date ? <p>Vul eerst de begin- en einddatum van het project in.</p> : (
+                <div className="grid min-w-0 gap-4 print:hidden">
+                    <div className="flex flex-wrap items-end gap-3">
+                        <DayNavigation date={date} min={project.startsOn} max={project.endsOn}
+                            previous={project.startsOn && date > project.startsOn ? shift(date, -1) : null}
+                            next={project.endsOn && date < project.endsOn ? shift(date, 1) : null}
+                            href={(day) => selectMeal(day)} onDate={(day) => router.visit(selectMeal(day))} />
+                        <label className="grid gap-1">Eetmoment
+                            <select className={selectClass} value={time} onChange={(event) => router.visit(selectMeal(date, event.target.value))}>
+                                {Object.entries(times).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                            </select>
+                        </label>
+                        <Button variant="outline" disabled={busy} onClick={() => void refresh()}>Vernieuwen</Button>
+                    </div>
+                    {error && <p role="alert" className="text-destructive">{error}</p>}
+                    {dirty && <p className="text-sm" role="status">Nog niet bewaard. Bevestig de verdeling bij Uitdelen voordat je een andere maaltijd opent.</p>}
+                    {busy && <p role="status">{meal ? 'Gegevens controleren…' : 'Maaltijd laden…'}</p>}
+                    {meal && allocation && <>
+                        <section className="grid gap-3 rounded-xl border bg-muted/40 p-4">
+                            <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                <h2 className="text-xl font-semibold">{title}</h2>
+                                <strong className="text-xl">{meal.sheet.total ?? 'Onbekend'} eters</strong>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 text-sm">
+                                <span>Gewoon {meal.sheet.groups.ordinary ?? '–'}</span>
+                                <span>· Vegi {meal.sheet.groups.vegi ?? '–'}</span>
+                                <span>· Allergie of intolerantie {meal.sheet.groups.needs ?? '–'}</span>
+                                {meal.totalOverride != null && <span>· Ingesteld totaal {meal.totalOverride}</span>}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-3 text-sm">
+                                <Link className="underline" href={base + '/day?date=' + date}>Eters bekijken</Link>
+                                <Link className="underline" href={base + '/menu?view=meal&' + query}>Menu bekijken</Link>
+                                <Link className="underline" href={base + '/menu/print?view=meal&' + query}>Keukenblad zonder namen</Link>
+                                {mode === 'serve' && active && visible.length > 0 &&
+                                    <Button variant="outline" disabled={busy} onClick={() => void printNames()}>Print met namen ({visible.length})</Button>}
+                            </div>
+                        </section>
+                        {meal.expired && <p>De bewaartermijn van de voedingsgegevens is verstreken.</p>}
+                        {!meal.expired && !meal.people && <p>Je ziet het anonieme keukenblad. Voor namen en voedingsnoden zijn extra rechten nodig.</p>}
+                        {meal.sheet.review && !meal.stale && <p role="alert" className="rounded-lg border p-3 font-semibold">
+                            Meerdere hoofdgerechten voor dezelfde groep. Verdeel eerst de porties bij Uitdelen of laat de keukenverantwoordelijke dit doen.
+                        </p>}
+                        {meal.stale && <p role="alert" className="rounded-lg border p-3 font-semibold">De maaltijd is gewijzigd. Controleer en bevestig de verdeling opnieuw.</p>}
+                        {mismatch && !showPreview && <p role="alert" className="rounded-lg border p-3 font-semibold">
+                            Het menu telt {mainTotal} hoofdporties voor {meal.sheet.total} eters. Controleer de verdeling voor je kookt.
+                        </p>}
+                        {meal.people && <>
+                            <div className="flex flex-wrap gap-2">
+                                <Button aria-pressed={mode === 'cook'} variant={mode === 'cook' ? 'default' : 'outline'} onClick={() => setMode('cook')}>Koken</Button>
+                                <Button aria-pressed={mode === 'serve'} variant={mode === 'serve' ? 'default' : 'outline'} onClick={() => setMode('serve')}>Uitdelen · {people.length} met aandachtspunten</Button>
+                            </div>
+                            {people.length > 0 && <div className="flex flex-wrap items-end gap-3">
+                                <label className="grid gap-1">Type
+                                    <select className={selectClass} value={type} onChange={(event) => setType(event.target.value)}>
+                                        <option value="">Alle voedingsnoden</option>
+                                        <option value="combined">Combinaties</option>
+                                        <option value="allergy">Allergie</option>
+                                        <option value="intolerance">Intolerantie</option>
+                                        <option value="wish">Eetvoorkeur</option>
+                                        {Object.entries(wishes).map(([key, label]) => <option key={key} value={'wish/' + key}>{label}</option>)}
+                                        {Array.from(substances, ([key, label]) => <option key={key} value={'need/' + key}>{label}</option>)}
+                                    </select>
+                                </label>
+                                <label className="grid gap-1">Zoek op naam
+                                    <Input type="search" autoComplete="off" value={search} onChange={(event) => setSearch(event.target.value)} />
+                                </label>
+                                {filtered && <Button variant="outline" onClick={() => { setType(''); setSearch(''); }}>Wis filters</Button>}
+                                {filtered && <p role="status">{visible.length} van {people.length} personen. Porties blijven voor de hele maaltijd.</p>}
+                            </div>}
+                            {active && <p role="status" className="font-medium">Verdeling bevestigd · {meal.sheet.total} hoofdporties</p>}
+                            {active && mode === 'serve' && people.length > 0 && <p className="text-sm" role="status">
+                                {served.length} van {people.length} aparte porties uitgedeeld. De vinkjes gelden alleen op dit scherm tot je de maaltijd wijzigt of herlaadt.
+                            </p>}
+                            {review && <p className="rounded-lg border p-3">
+                                {showPreview ? 'Voorstel voor de hele maaltijd. Controleer de recepten en bevestig bij Uitdelen.' :
+                                    'Verdeling nog open. De recepten tonen de aantallen uit Menu.'}
+                                {mode === 'cook' && <button className="ml-2 underline" onClick={() => setMode('serve')}>Bekijk per persoon</button>}
+                            </p>}
+                            {people.length === 0 && <p>Voor dit eetmoment staan er geen persoonlijke aandachtspunten op de lijst.</p>}
+                        </>}
+                        {!dishes.length && <p>Er staan nog geen gerechten op het menu. <Link className="underline" href={base + '/menu?view=meal&' + query}>Open dit eetmoment in Menu</Link></p>}
+                        {mode === 'cook' ? <>
+                            {visible.filter((p) => !draft.selected[p.key] || (!editable && !active)).length > 0 && (
+                                <section className="space-y-2 rounded-lg border p-4">
+                                    <h3 className="font-semibold">Nog in te delen</h3>
+                                    {visible.filter((p) => !draft.selected[p.key] || (!editable && !active)).map((p) => <PersonNeeds key={p.key} person={p} />)}
+                                </section>
+                            )}
+                            {dishes.map((item) => {
+                                const dish = prepared(item);
+                                const group = visible.filter((p) => draft.selected[p.key] === dish.id && (editable || active));
+                                const conflicts = visible.filter((person) => person.conflicts[item.id]);
+                                const withoutChoice = visible.some((person) => !draft.selected[person.key] || (!editable && !active));
+                                if (filtered && !group.length && !withoutChoice && mains.includes(item)) return null;
+                                return <section key={dish.id} className="grid min-w-0 gap-2 rounded-xl border p-4">
+                                    <header className="flex flex-wrap items-baseline justify-between gap-2">
+                                        <h3 className="text-lg font-semibold">{dish.name}</h3>
+                                        <strong>{dish.portions ?? 'Onbekend'} porties</strong>
+                                    </header>
+                                    <p className="text-sm">{dish.course ? courses[dish.course] + ' · ' : ''}{groupLabel(dish)}
+                                        {showPreview && mains.includes(item) ? ' · Voorstel' : ''}</p>
+                                    {group.length > 0 && <div className="grid gap-3 sm:grid-cols-2">
+                                        {group.map((p) => <PersonNeeds key={p.key} person={p} />)}
+                                    </div>}
+                                    {conflicts.length > 0 && <p className="text-sm font-medium text-destructive">
+                                        Vermelde stoffen om te controleren · {conflicts.map((p) => p.name + ' (' + p.conflicts[dish.id].join(', ') + ')').join(' · ')}
+                                    </p>}
+                                    <RecipeDetails dish={dish} />
+                                </section>;
+                            })}
+                        </> : meal.people && <>
+                            <p className="text-sm">Kies per persoon één hoofdgerecht. Je kunt hetzelfde gerecht voor meerdere mensen maken. Controleer alle gangen, etiketten, kruiscontact en persoonlijke afspraken. De tekstcontrole herkent alleen bepaalde vermeldingen.</p>
+                            {allocation.rest > 0 && <label className="grid gap-1 rounded-lg border p-3">
+                                <strong>{allocation.rest} overige eters</strong>
+                                {editable ? <select className={selectClass} value={draft.ordinary} disabled={busy}
+                                    onChange={(event) => update({ ...draft, ordinary: event.target.value })}>
+                                    <option value="">Kies het gewone hoofdgerecht</option>
+                                    {mains.filter((d) => !d.group || d.group === 'ordinary').map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                                </select> : active ? dishName(draft.ordinary) : 'Zie Menu'}
+                            </label>}
+                            {visible.map((person) => {
+                                const selected = mains.find((d) => d.id === draft.selected[person.key] && (editable || active));
+                                return <section key={person.key} className="grid min-w-0 gap-3 rounded-xl border p-4">
+                                    <PersonNeeds person={person} />
+                                    {editable ? <label className="grid min-w-0 gap-1">Hoofdgerecht voor {person.name}
+                                        <select className={selectClass} value={draft.selected[person.key] ?? ''} disabled={busy}
+                                            onChange={(event) => update({ ...draft, selected: { ...draft.selected, [person.key]: event.target.value } })}>
+                                            <option value="">Kies een gerecht</option>
+                                            {mains.map((d) => <option key={d.id} value={d.id} disabled={Boolean(person.conflicts[d.id])}>
+                                                {d.name} · {groupLabel(d)}{person.conflicts[d.id] ? ' · nakijken' : ''}
+                                            </option>)}
+                                        </select>
+                                    </label> : <strong>{selected?.name ?? 'Geen bevestigde toewijzing'}</strong>}
+                                    {dishes.filter((d) => person.conflicts[d.id]).map((d) => <p key={d.id} className="font-medium text-destructive">
+                                        {d.name} vermeldt {person.conflicts[d.id].join(', ')}. Controleer het recept en de producten.
+                                    </p>)}
+                                    {selected && <RecipeDetails dish={prepared(selected)} />}
+                                    {active && selected && <label className="flex items-center gap-2 font-semibold">
+                                        <input type="checkbox" className="size-5" checked={served.includes(person.key)}
+                                            onChange={(event) => {
+                                                const given = event.target.checked;
+                                                setServed((keys) => given ? [...keys, person.key] : keys.filter((key) => key !== person.key));
+                                            }} />
+                                        {selected.name} uitgedeeld aan {person.name}
+                                    </label>}
+                                </section>;
+                            })}
+                            {dishes.filter((d) => !mains.includes(d)).map((dish) => <RecipeDetails dish={dish} key={dish.id} />)}
+                            {editable && !active && <section className="grid gap-3 rounded-xl border p-4">
+                                <h3 className="font-semibold">Controle voor de hele maaltijd</h3>
+                                {!mains.length && <p>Plan eerst een hoofdgerecht in Menu.</p>}
+                                {allocation.countsInvalid && <p>De aantallen en de namenlijst komen niet overeen. Controleer Eters.</p>}
+                                {allocation.missing > 0 && <p>Nog {allocation.missing} personen zonder keuze.</p>}
+                                {allocation.needsOrdinary && <p>Kies een gerecht voor de overige eters.</p>}
+                                {allocation.fixedMismatch && <p>De vaste porties kloppen niet met deze verdeling. Pas ze aan in Menu.</p>}
+                                {filtered && <p>Wis de filters om de volledige lijst te controleren.</p>}
+                                {allocation.ready && mains.map((d) => <p key={d.id}>{allocation.portions[d.id]} × {d.name}</p>)}
+                                <label className="flex items-start gap-2">
+                                    <input type="checkbox" className="mt-1" checked={checked} disabled={busy || !allocation.ready || filtered || changed}
+                                        onChange={(event) => setChecked(event.target.checked)} />
+                                    Ik heb alle voedingsnoden, producten en gangen gecontroleerd.
+                                </label>
+                                {error && <p className="text-destructive">{error}</p>}
+                                <Button disabled={!checked || !allocation.ready || filtered || changed || busy} onClick={confirmPlan}>Verdeling bevestigen</Button>
+                            </section>}
+                            {!meal.canSave && !active && <p>Een medewerker met bewerkrechten voor menu en voedingsnoden kan deze verdeling bevestigen.</p>}
+                        </>}
+                    </>}
+                </div>
+            )}
+            {printing && <div className="hidden print:block">
+                <h2 className="text-lg font-bold">{project.name} · {title} · Uitdelen</h2>
+                <p>Vertrouwelijk · {visible.length} van {people.length} personen met aandachtspunten</p>
+                {visible.map((person) => <section key={person.key} className="break-inside-avoid border-b py-3">
+                    <PersonNeeds person={person} />
+                    <strong>{dishName(draft.selected[person.key])}</strong>
+                </section>)}
+            </div>}
+        </KitchenScreen>
+    );
+}
+
+export default function MenuPage(props: Props | ServiceProps) {
+    if ('service' in props) {
+        return <ServiceView key={[props.project.id, props.date, props.time, props.mode].join(':')} {...props} />;
+    }
     return (
         <KitchenMenu
             key={[props.project.id, props.view, props.date, props.time].join(

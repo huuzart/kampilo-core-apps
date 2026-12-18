@@ -7,6 +7,7 @@ use Kampilo\Kitchen\Http\KitchenCrewController;
 use Kampilo\Kitchen\Http\KitchenDayController;
 use Kampilo\Kitchen\Http\KitchenMenuController;
 use Kampilo\Kitchen\Http\KitchenPurchasesController;
+use Kampilo\Kitchen\Http\KitchenServiceController;
 use Kampilo\Kitchen\Http\RetentionController;
 
 Route::middleware('kampilo.web')->prefix('organisations/{organisation}')
@@ -24,6 +25,9 @@ foreach (['web', 'api'] as $transport) {
         ->whereUuid('organisation')->name('kitchen.'.$transport.'.')->group(function () use ($transport): void {
             if ($transport === 'web') {
                 Route::get('/', [KitchenController::class, 'home'])->name('home');
+                Route::get('/projects/{project}/service', [KitchenServiceController::class, 'index'])->whereUuid('project')->name('service');
+                Route::get('/projects/{project}/service/meal', [KitchenServiceController::class, 'meal'])->whereUuid('project')->name('service.meal');
+                Route::put('/projects/{project}/service/meal', [KitchenServiceController::class, 'save'])->whereUuid('project')->name('service.save');
             }
             Route::get('/projects/{project}/diners', [KitchenController::class, 'show'])->whereUuid('project')->name('diners.show');
             Route::prefix('/projects/{project}/crew-meals')->whereUuid('project')->name('crew-meals.')->group(function () use ($transport): void {

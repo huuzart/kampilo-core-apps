@@ -20,6 +20,7 @@ use Kampilo\Contracts\ExecutionContext;
 use Kampilo\Contracts\ProjectAppRegistry;
 use Kampilo\Kitchen\DietDetails;
 use Kampilo\Kitchen\KitchenAccess;
+use Kampilo\Kitchen\Meal;
 use Kampilo\Projects\CrewAccess;
 use Kampilo\Projects\ProjectRecords;
 use Kampilo\Projects\ProjectRoles;
@@ -222,7 +223,7 @@ final class KitchenTest extends TestCase
             ->where('assignments.0.subjectId', $subject)->where('assignments.0.roleLabel', 'Kookploeg')
             ->where('roleManagement.0.href', $roleBase));
 
-        $this->actingAs($cook)->get($base.'/kitchen/projects/'.$camp)->assertOk();
+        $this->actingAs($cook)->get($base.'/kitchen/projects/'.$camp)->assertRedirect($base.'/kitchen/projects/'.$camp.'/day');
         $this->get($base.'/kitchen/projects/'.$other)->assertForbidden();
         $token = $this->token($cook, [KitchenAccess::OPEN, KitchenAccess::TOTALS, KitchenAccess::COUNTS, KitchenAccess::REPORT_NAMES, KitchenAccess::NAMES]);
         $diners = $api.'/projects/'.$camp.'/diners';
@@ -910,8 +911,11 @@ final class KitchenTest extends TestCase
         $this->getJson($api.'/reports/dietary-needs/'.$this->project.'?date='.$date.'&time=dinner', $reader)->assertForbidden();
         $this->getJson($api.'/projects/'.$this->project.'/day/details?date='.$date.'&time=dinner&category=needs', $reader)->assertForbidden();
         $web = '/organisations/'.$this->tenant->id.'/kitchen/projects/'.$this->project.'/menu';
-        $this->actingAs($this->viewer)->get($web)->assertInertia(fn (Assert $page) => $page->component('kitchen/menu')->where('view', 'today'));
-        $this->get($web.'/print?view=full')->assertInertia(fn (Assert $page) => $page->component('kitchen/menu')->where('print', true)->has('days', 14));
+        $this->actingAs($this->viewer)->get($web)->assertInertia(fn (Assert $page) => $page->component('kitchen/menu')->where('view', 'today')
+            ->has('days.0.moments', 6)->where('days.0.moments.1.time', 'morning-snack')->where('days.0.moments.4.time', 'dinner'));
+        $this->get($web.'/print?view=full')->assertDontSee('Proefeter privaat')->assertInertia(fn (Assert $page) => $page
+            ->component('kitchen/menu')->where('print', true)->has('days', 14)
+            ->has('days.0.moments', 6)->where('days.0.moments.1.time', 'morning-snack')->where('days.0.moments.4.time', 'dinner'));
     }
 
     public function test_shared_substances_confirmed_archive_recent_changes_and_two_year_retention(): void
@@ -1261,6 +1265,303 @@ final class KitchenTest extends TestCase
         $this->actingAs($this->viewer)->getJson($breakfast.'all')->assertOk()
             ->assertJsonPath('counts.total', 20)->assertJsonPath('people', null)
             ->assertDontSee('Robin Voorbeeldkind')->assertDontSee('Mila Voorbeeldkind');
+    }
+
+    /** @param array<string,string> $headers */
+    private function planServiceMain(array $headers, string $name, ?string $group): string
+    {
+        $api = $this->api();
+        $recipe = (string) Str::uuid7();
+        $dish = (string) Str::uuid7();
+        $this->putJson($api.'/recipes/'.$recipe, [
+            'name' => $name, 'preparation' => 'Bak de burgers.', 'baseServings' => 50, 'version' => 0,
+            'ingredients' => [['name' => $name, 'amount' => '100', 'unit' => 'stuks']],
+        ], $headers)->assertCreated();
+        $this->putJson($api.'/projects/'.$this->project.'/menu/dishes/'.$dish, [
+            'date' => '2027-07-12', 'time' => 'dinner', 'recipe' => $recipe, 'recipeVersion' => 1,
+            'group' => $group, 'course' => 'main', 'fixed' => null, 'version' => 0,
+        ], $headers)->assertNoContent();
+
+        return $dish;
+    }
+
+    /** @return array{mila:string,robin:string,participant:string,ordinary:string,first:string,second:string} */
+    private function serviceDinner(): array
+    {
+        $headers = $this->adminToken();
+        $api = $this->api();
+        $project = $api.'/projects/'.$this->project;
+        $web = '/organisations/'.$this->tenant->id.'/kitchen/projects/'.$this->project;
+        $date = '2027-07-12';
+        $mila = $this->person('Mila', $headers);
+        $robin = $this->person('Robin', $headers);
+        $this->putJson($api.'/contacts/'.$mila.'/diet', [
+            'revision' => null, 'wishes' => ['vegetarian'], 'instruction' => 'Markeer portie A',
+            'needs' => [['substance' => 'peanuts', 'type' => 'allergy'], ['substance' => 'milk', 'type' => 'intolerance']],
+        ], $headers)->assertNoContent();
+        $this->putJson($api.'/contacts/'.$robin.'/diet', [
+            'revision' => null, 'wishes' => [], 'needs' => [['substance' => 'soy', 'type' => 'allergy']],
+        ], $headers)->assertNoContent();
+        $this->postJson($project.'/crew/participants', ['contacts' => [$mila, $robin], 'apps' => [KitchenAccess::APP]], $headers)->assertNoContent();
+        $participant = (string) DB::table('project_crew')->where('project_id', $this->project)->where('contact_id', $robin)->value('public_id');
+        $this->putJson($project.'/crew-meals/attendance', [
+            'participant' => $participant, 'date' => $date, 'time' => 'lunch', 'present' => false, 'version' => 0,
+        ], $headers)->assertNoContent();
+        $ordinary = $this->planServiceMain($headers, 'Proefburgers', 'ordinary');
+        $first = $this->planServiceMain($headers, 'Proefburger A met soja', 'needs');
+        $second = $this->planServiceMain($headers, 'Proefburger B', 'needs');
+        $this->actingAs($this->admin)->putJson($web.'/day/counts', ['date' => $date, 'changes' => [
+            ['time' => 'dinner', 'total' => 59, 'version' => 0],
+        ]])->assertNoContent();
+
+        return compact('mila', 'robin', 'participant', 'ordinary', 'first', 'second');
+    }
+
+    public function test_kitchen_service_keeps_the_page_anonymous_and_combines_the_selected_meal_with_present_crew_only(): void
+    {
+        ['mila' => $mila, 'robin' => $robin, 'participant' => $participant, 'first' => $first] = $this->serviceDinner();
+        $web = '/organisations/'.$this->tenant->id.'/kitchen/projects/'.$this->project;
+        $service = $web.'/service';
+        $date = '2027-07-12';
+        $this->get($web)->assertRedirect($service);
+        $this->get($service)->assertOk()->assertDontSee('Voorbeeldkind')->assertDontSee('Markeer portie A')->assertDontSee($mila)
+            ->assertInertia(fn (Assert $page) => $page->component('kitchen/menu')->where('service', true)
+                ->where('date', $date)->where('time', 'dinner')->where('times', Meal::TIMES)->missing('people')
+                ->where('appWorkspace.links.0.label', 'In de keuken')->where('appWorkspace.links.0.href', $service)
+                ->where('appWorkspace.links.0.current', true)
+                ->where('appWorkspace.reports.0.label', 'Aantallen per maaltijd')
+                ->where('appWorkspace.reports.0.href', '/organisations/'.$this->tenant->id.'/kitchen/reports/servings/'.$this->project.'?date='.$date.'&time=dinner')
+                ->where('appWorkspace.reports.1.label', 'Keukenblad')->where('appWorkspace.reports.1.href', $service.'?mode=cook')
+                ->where('appWorkspace.reports.2.label', 'Voedingsnoden per persoon')->where('appWorkspace.reports.2.href', $service.'?mode=serve')
+                ->where('appWorkspace.reports.3.label', 'Volledig kampmenu')->where('appWorkspace.reports.3.href', $web.'/menu/print?view=full'));
+        $this->get($service.'?date='.$date.'&time=morning-snack')->assertInertia(fn (Assert $page) => $page
+            ->where('date', $date)->where('time', 'morning-snack')->missing('people'));
+        $selection = 'date='.$date.'&time=dinner';
+        $this->get($service.'?mode=serve&'.$selection)->assertDontSee('Voorbeeldkind')->assertInertia(fn (Assert $page) => $page
+            ->where('appWorkspace.links.0.href', $service.'?'.$selection)->where('appWorkspace.links.0.current', false)
+            ->where('appWorkspace.reports.1.href', $service.'?mode=cook&'.$selection)
+            ->where('appWorkspace.reports.2.href', $service.'?mode=serve&'.$selection)->where('appWorkspace.reports.2.current', true)
+            ->where('appWorkspace.reports.3.href', $web.'/menu/print?view=full'));
+
+        $meal = $service.'/meal?date='.$date.'&time=';
+        $dinner = $this->getJson($meal.'dinner')->assertOk()->assertJsonPath('expired', false)->assertJsonPath('totalOverride', 59)
+            ->assertJsonPath('sheet.total', 59)->assertJsonPath('sheet.groups.ordinary', 57)
+            ->assertJsonPath('sheet.groups.vegi', 0)->assertJsonPath('sheet.groups.needs', 2)
+            ->assertJsonCount(3, 'sheet.dishes')->assertJsonPath('sheet.dishes.0.name', 'Proefburgers')
+            ->assertJsonPath('sheet.dishes.0.portions', 57)->assertJsonPath('sheet.dishes.0.ingredients.0.quantity', 114)
+            ->assertJsonCount(2, 'people')->assertJsonStructure(['people' => ['*' => [
+                'key', 'name', 'mealChoice', 'wishes', 'otherWish', 'needs', 'instruction', 'projectInstruction', 'changed',
+            ]]])
+            ->assertDontSee('contactId')->assertDontSee($mila)->assertDontSee($robin)->assertDontSee($participant);
+        $this->assertTrue($dinner->headers->hasCacheControlDirective('no-store'));
+        $this->assertStringNotContainsString('Voorbeeldkind', json_encode($dinner->json('sheet'), JSON_THROW_ON_ERROR));
+        $people = array_column($dinner->json('people'), null, 'name');
+        $a = $people['Mila Voorbeeldkind'];
+        $b = $people['Robin Voorbeeldkind'];
+        foreach ([$a, $b] as $person) {
+            $this->assertIsString($person['key']);
+            $this->assertNotSame('', $person['key']);
+            $this->assertSame('needs', $person['mealChoice']);
+            $this->assertFalse($person['changed']);
+        }
+        $this->assertNotSame($a['key'], $b['key']);
+        $this->assertSame(['vegetarian'], $a['wishes']);
+        $this->assertSame('Markeer portie A', $a['instruction']);
+        $this->assertEqualsCanonicalizing([
+            ['substance' => 'peanuts', 'name' => 'Pinda’s', 'type' => 'allergy'],
+            ['substance' => 'milk', 'name' => 'Melk', 'type' => 'intolerance'],
+        ], $a['needs']);
+        $this->assertSame([], $b['wishes']);
+        $this->assertEquals([['substance' => 'soy', 'name' => 'Soja', 'type' => 'allergy']], $b['needs']);
+        $this->assertSame(['Soja'], $b['conflicts'][$first]);
+
+        $lunch = $this->getJson($meal.'lunch')->assertOk()->assertJsonPath('totalOverride', null)->assertJsonPath('sheet.total', 1)
+            ->assertJsonCount(0, 'sheet.dishes')->assertJsonCount(1, 'people')->assertJsonPath('people.0.name', 'Mila Voorbeeldkind')
+            ->assertDontSee('Robin Voorbeeldkind')->assertDontSee('Soja');
+        $this->assertNotSame($a['key'], $lunch->json('people.0.key'));
+        $this->get($web.'/menu/print?date='.$date.'&time=dinner')->assertOk()
+            ->assertDontSee('Voorbeeldkind')->assertDontSee('Markeer portie A')->assertDontSee($mila);
+    }
+
+    public function test_inclusive_meal_total_keeps_the_legacy_list_split_without_crew(): void
+    {
+        $headers = $this->adminToken();
+        $contact = $this->person('Lotte', $headers);
+        $this->confirm($this->api().'/projects/'.$this->project.'/diners', $contact, ['vegetarian'], [], $headers);
+        $this->planServiceMain($headers, 'Gewone burger', 'ordinary');
+        $this->planServiceMain($headers, 'Groenteburger', 'vegi');
+        $web = '/organisations/'.$this->tenant->id.'/kitchen/projects/'.$this->project;
+        $date = '2027-07-12';
+        $this->actingAs($this->admin)->putJson($web.'/day/counts', ['date' => $date, 'changes' => [
+            ['time' => 'dinner', 'total' => 0, 'version' => 0],
+        ]])->assertUnprocessable();
+        $this->putJson($web.'/day/counts', ['date' => $date, 'changes' => [
+            ['time' => 'dinner', 'total' => 59, 'version' => 0],
+        ]])->assertNoContent();
+        $this->getJson($web.'/service/meal?date='.$date.'&time=dinner')->assertOk()
+            ->assertJsonPath('sheet.total', 59)->assertJsonPath('sheet.groups.ordinary', 58)->assertJsonPath('sheet.groups.vegi', 1)
+            ->assertJsonPath('people.0.mealChoice', 'vegi')
+            ->assertJsonPath('sheet.dishes.0.portions', 58)->assertJsonPath('sheet.dishes.1.portions', 1);
+    }
+
+    public function test_two_automatic_mains_for_everyone_require_a_choice_even_without_special_diets(): void
+    {
+        $headers = $this->adminToken();
+        $first = $this->planServiceMain($headers, 'Eerste optie', null);
+        $this->planServiceMain($headers, 'Tweede optie', null);
+        $web = '/organisations/'.$this->tenant->id.'/kitchen/projects/'.$this->project;
+        $date = '2027-07-12';
+        $this->actingAs($this->admin)->putJson($web.'/day/counts', ['date' => $date, 'changes' => [
+            ['time' => 'dinner', 'total' => 59, 'version' => 0],
+        ]])->assertNoContent();
+        $state = $this->getJson($web.'/service/meal?date='.$date.'&time=dinner')->assertOk()
+            ->assertJsonPath('sheet.review', true)->assertJsonPath('people', [])
+            ->assertJsonPath('sheet.dishes.0.portions', null)->assertJsonPath('sheet.dishes.1.portions', null);
+        $this->putJson($web.'/service/meal', [
+            'date' => $date, 'time' => 'dinner', 'version' => $state->json('version'), 'stamp' => $state->json('stamp'),
+            'assignments' => [], 'ordinary' => $first, 'checked' => true,
+        ])->assertOk()->assertJsonPath('confirmed', true)->assertJsonPath('sheet.review', false)
+            ->assertJsonPath('sheet.dishes.0.portions', 59)->assertJsonPath('sheet.dishes.1.portions', 0);
+    }
+
+    public function test_kitchen_service_splits_two_alternatives_once_per_person_and_reopens_a_changed_meal(): void
+    {
+        $dishes = $this->serviceDinner();
+        $web = '/organisations/'.$this->tenant->id.'/kitchen/projects/'.$this->project;
+        $url = $web.'/service/meal';
+        $moment = ['date' => '2027-07-12', 'time' => 'dinner'];
+        $dinner = $url.'?'.http_build_query($moment);
+        $initial = $this->getJson($dinner)->assertOk()->assertJsonPath('confirmed', false)
+            ->assertJsonPath('sheet.review', true)
+            ->assertJsonPath('sheet.dishes.1.portions', null)->assertJsonPath('sheet.dishes.2.portions', null);
+        $keys = array_column($initial->json('people'), 'key', 'name');
+        $assignments = [
+            ['key' => $keys['Mila Voorbeeldkind'], 'dish' => $dishes['first']],
+            ['key' => $keys['Robin Voorbeeldkind'], 'dish' => $dishes['second']],
+        ];
+        $input = $moment + [
+            'stamp' => $initial->json('stamp'), 'version' => $initial->json('version'), 'checked' => true,
+            'ordinary' => $dishes['ordinary'], 'assignments' => $assignments,
+        ];
+        $this->putJson($url, [...$input, 'checked' => false])->assertUnprocessable();
+        $this->putJson($url, [...$input, 'assignments' => [$assignments[0]]])->assertUnprocessable();
+        $this->putJson($url, [...$input, 'assignments' => [$assignments[0], $assignments[0]]])->assertUnprocessable();
+        $this->putJson($url, [...$input, 'assignments' => [
+            $assignments[0], ['key' => $keys['Robin Voorbeeldkind'], 'dish' => $dishes['first']],
+        ]])->assertUnprocessable();
+        $this->putJson($url, $input)->assertOk()->assertJsonPath('confirmed', true)
+            ->assertJsonPath('version', $input['version'] + 1)->assertJsonPath('ordinary', $dishes['ordinary']);
+        $this->putJson($url, $input)->assertConflict();
+        $saved = $this->getJson($dinner)->assertOk()->assertJsonPath('confirmed', true)
+            ->assertJsonPath('sheet.dishes.0.portions', 57)->assertJsonPath('sheet.dishes.1.portions', 1)
+            ->assertJsonPath('sheet.dishes.2.portions', 1)->assertJsonPath('sheet.dishes.2.ingredients.0.quantity', 2);
+        $this->assertEqualsCanonicalizing($assignments, $saved->json('assignments'));
+        $this->getJson($web.'/menu/print?'.http_build_query($moment))->assertOk()
+            ->assertJsonPath('sheet.dishes.1.portions', 1)->assertJsonPath('sheet.dishes.2.portions', 1)
+            ->assertDontSee('Voorbeeldkind')->assertDontSee($assignments[0]['key'])->assertDontSee($assignments[1]['key']);
+        $shopping = $this->getJson($web.'/purchases')->assertOk()->assertDontSee('Voorbeeldkind')
+            ->assertDontSee($assignments[0]['key'])->assertDontSee($assignments[1]['key']);
+        $this->assertEquals(['Proefburgers' => 114, 'Proefburger A met soja' => 2, 'Proefburger B' => 2],
+            array_column($shopping->json('menuItems'), 'needed', 'name'));
+        $this->getJson($url.'?date=2027-07-12&time=lunch')->assertOk()->assertJsonPath('confirmed', false)
+            ->assertJsonPath('assignments', [])->assertJsonPath('ordinary', null);
+
+        $this->putJson($web.'/day/counts', ['date' => $moment['date'], 'changes' => [
+            ['time' => 'dinner', 'total' => 120, 'version' => 1],
+        ]])->assertNoContent();
+        $this->getJson($dinner)->assertOk()->assertJsonPath('sheet.total', 120)->assertJsonPath('sheet.groups.ordinary', 118)
+            ->assertJsonPath('confirmed', false)->assertJsonPath('stale', true)
+            ->assertJsonPath('sheet.dishes.1.portions', null)->assertJsonPath('sheet.dishes.2.ingredients.0.quantity', null)
+            ->assertJsonPath('assignments', [])->assertJsonPath('ordinary', null);
+        $this->putJson($url, [...$input, 'version' => $saved->json('version'), 'stamp' => $saved->json('stamp')])->assertConflict();
+    }
+
+    public function test_kitchen_service_checks_menu_totals_and_each_private_permission_on_every_request(): void
+    {
+        $headers = $this->adminToken();
+        $contact = $this->person('Noor', $headers);
+        $this->confirm($this->api().'/projects/'.$this->project.'/diners', $contact, ['vegetarian'], [
+            ['substance' => 'milk', 'type' => 'intolerance'],
+        ], $headers);
+        $web = '/organisations/'.$this->tenant->id.'/kitchen/projects/'.$this->project;
+        $service = $web.'/service';
+        $meal = $service.'/meal?date=2027-07-12&time=dinner';
+        $this->actingAs($this->viewer)->get($service)->assertForbidden();
+        $this->getJson($meal)->assertForbidden()->assertDontSee('Noor');
+        $reader = $this->group($this->viewer, []);
+        app(OrganisationProjectAppAccess::class)->set($this->ctx($this->admin), KitchenAccess::APP, 'group', $reader, true, 0);
+        $this->grant('menu-reader', 'group', $reader);
+        $this->get($service)->assertInertia(fn (Assert $page) => $page->where('service', true)
+            ->where('date', '2027-07-12')->where('time', 'breakfast')->missing('people')
+            ->has('appWorkspace.reports', 3)->where('appWorkspace.reports.1.label', 'Keukenblad')
+            ->where('appWorkspace.reports.2.label', 'Volledig kampmenu'));
+        $this->getJson($meal)->assertOk()->assertJsonPath('sheet.total', 1)->assertJsonPath('people', null)
+            ->assertJsonPath('canSave', false)->assertJsonMissingPath('assignments')->assertJsonMissingPath('stamp')
+            ->assertDontSee('Noor')->assertDontSee('milk')->assertDontSee($contact);
+
+        $this->actingAs($this->admin)->getJson($meal)->assertOk()->assertJsonPath('people.0.name', 'Noor Voorbeeldkind');
+        $group = $this->group($this->admin, []);
+        $role = DB::table('organisation_roles')->where('organisation_id', $this->tenant->id)->where('public_id', $group)->value('id');
+        foreach ([KitchenAccess::PEOPLE, KitchenAccess::NAMES, KitchenAccess::REPORT_NAMES] as $permission) {
+            $deny = ['organisation_id' => $this->tenant->id, 'role_id' => $role, 'permission' => $permission, 'effect' => 'DENY'];
+            DB::table('role_permissions')->insert($deny);
+            $this->getJson($meal)->assertOk()->assertJsonPath('sheet.total', 1)->assertJsonPath('people', null)
+                ->assertDontSee('Noor')->assertDontSee('milk')->assertDontSee($contact);
+            DB::table('role_permissions')->where($deny)->delete();
+        }
+        $this->getJson($meal)->assertOk()->assertJsonPath('people.0.name', 'Noor Voorbeeldkind');
+        DB::table('role_permissions')->insert(['organisation_id' => $this->tenant->id, 'role_id' => $role,
+            'permission' => KitchenAccess::TOTALS, 'effect' => 'DENY']);
+        $this->get($service)->assertForbidden();
+        $this->getJson($meal)->assertForbidden()->assertDontSee('Noor');
+    }
+
+    public function test_kitchen_service_requires_both_edit_and_plan_to_confirm_assignments(): void
+    {
+        $headers = $this->adminToken();
+        $project = $this->api().'/projects/'.$this->project;
+        $contact = $this->person('Lotte', $headers);
+        $this->confirm($project.'/diners', $contact, ['vegetarian'], [], $headers);
+        $dish = $this->planServiceMain($headers, 'Veggieburger', 'vegi');
+        $moment = ['date' => '2027-07-12', 'time' => 'dinner'];
+
+        $url = '/organisations/'.$this->tenant->id.'/kitchen/projects/'.$this->project.'/service/meal';
+        $dinner = $url.'?'.http_build_query($moment);
+        $state = $this->actingAs($this->admin)->getJson($dinner)->assertOk()
+            ->assertJsonPath('people.0.mealChoice', 'vegi')->assertJsonPath('sheet.dishes.0.portions', 1);
+        $input = $moment + [
+            'stamp' => $state->json('stamp'), 'version' => $state->json('version'), 'checked' => true, 'ordinary' => null,
+            'assignments' => [['key' => $state->json('people.0.key'), 'dish' => $dish]],
+        ];
+        $group = $this->group($this->admin, []);
+        $role = DB::table('organisation_roles')->where('organisation_id', $this->tenant->id)->where('public_id', $group)->value('id');
+        foreach ([KitchenAccess::PLAN, KitchenAccess::EDIT] as $permission) {
+            $deny = ['organisation_id' => $this->tenant->id, 'role_id' => $role, 'permission' => $permission, 'effect' => 'DENY'];
+            DB::table('role_permissions')->insert($deny);
+            $this->getJson($dinner)->assertOk()->assertJsonPath('people.0.name', 'Lotte Voorbeeldkind')->assertJsonPath('canSave', false);
+            $this->putJson($url, $input)->assertForbidden()->assertDontSee('Lotte Voorbeeldkind');
+            DB::table('role_permissions')->where($deny)->delete();
+        }
+        $this->putJson($url, $input)->assertOk()->assertJsonPath('confirmed', true)->assertJsonPath('version', $input['version'] + 1);
+    }
+
+    public function test_kitchen_service_rejects_invalid_meals_and_hides_expired_profiles(): void
+    {
+        $headers = $this->adminToken();
+        $contact = $this->person('Eli', $headers);
+        $this->confirm($this->api().'/projects/'.$this->project.'/diners', $contact, ['vegan'], [], $headers);
+        $meal = '/organisations/'.$this->tenant->id.'/kitchen/projects/'.$this->project.'/service/meal';
+        $this->actingAs($this->admin);
+        foreach (['', '?date=2027-07-12', '?time=dinner', '?date=2027-07-12&time=unknown',
+            '?date=2027-07-11&time=dinner', '?date=2027-07-13&time=dinner', '?date=2027-02-31&time=dinner'] as $query) {
+            $this->getJson($meal.$query)->assertUnprocessable()->assertDontSee('Eli Voorbeeldkind');
+        }
+        $dinner = $meal.'?date=2027-07-12&time=dinner';
+        $this->get($dinner)->assertStatus(406)->assertDontSee('Eli Voorbeeldkind');
+        $this->getJson($dinner)->assertOk()->assertJsonPath('expired', false)->assertJsonPath('people.0.name', 'Eli Voorbeeldkind');
+        $this->travelTo(CarbonImmutable::parse('2029-07-12T10:00:00Z'));
+        $this->getJson($dinner)->assertOk()->assertJsonPath('expired', true)->assertJsonPath('people', null)
+            ->assertDontSee('Eli Voorbeeldkind')->assertDontSee('vegan')->assertDontSee($contact);
     }
 
     private function grantArchiveNames(): void

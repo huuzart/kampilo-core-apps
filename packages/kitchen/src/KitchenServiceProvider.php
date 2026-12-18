@@ -62,12 +62,27 @@ final class KitchenServiceProvider extends ServiceProvider
             array_map(fn (array $role): array => ['label' => $role[0], 'actions' => array_intersect_key($labels, array_flip($role[1]))], $roles),
             [KitchenAccess::TOTALS, KitchenAccess::NAMES, KitchenAccess::PEOPLE, KitchenAccess::REPORT_NAMES, KitchenAccess::MENU],
             [
+                'kitchen.web.service' => [
+                    'label' => 'In de keuken', 'action' => KitchenAccess::MENU, 'group' => 'work', 'requires' => [KitchenAccess::TOTALS],
+                    'landing' => true, 'preserve' => ['date', 'time'],
+                    'reports' => [
+                        ['label' => 'Keukenblad', 'query' => ['mode' => 'cook']],
+                        ['label' => 'Voedingsnoden per persoon', 'query' => ['mode' => 'serve'],
+                            'requires' => [KitchenAccess::PEOPLE, KitchenAccess::NAMES, KitchenAccess::REPORT_NAMES]],
+                    ],
+                ],
                 'kitchen.web.day.index' => ['label' => 'Eters', 'action' => KitchenAccess::TOTALS, 'group' => 'planning'],
-                'kitchen.web.menu.index' => ['label' => 'Menu', 'action' => KitchenAccess::MENU, 'group' => 'planning', 'requires' => [KitchenAccess::TOTALS]],
+                'kitchen.web.menu.index' => [
+                    'label' => 'Menu', 'action' => KitchenAccess::MENU, 'group' => 'planning', 'requires' => [KitchenAccess::TOTALS],
+                    'reports' => [
+                        ['label' => 'Volledig kampmenu', 'route' => 'kitchen.web.menu.print', 'query' => ['view' => 'full']],
+                    ],
+                ],
                 'kitchen.web.purchases.index' => ['label' => 'Aankooplijst', 'action' => KitchenAccess::MENU, 'group' => 'purchases', 'requires' => [KitchenAccess::TOTALS]],
                 'kitchen.web.purchases.standards.index' => ['label' => 'Standaardaankopen', 'action' => KitchenAccess::PURCHASES, 'group' => 'purchases',
                     'requires' => [KitchenAccess::MENU, KitchenAccess::TOTALS]],
-                'kitchen.web.reports.servings' => ['label' => 'Aantallen per maaltijd', 'action' => KitchenAccess::TOTALS, 'group' => 'reports'],
+                'kitchen.web.reports.servings' => ['label' => 'Aantallen per maaltijd', 'action' => KitchenAccess::TOTALS, 'group' => 'reports',
+                    'preserve' => ['date', 'time']],
             ],
             [
                 'kitchen.web.retention.index' => ['label' => 'Bewaartermijn', 'action' => KitchenAccess::RETENTION],

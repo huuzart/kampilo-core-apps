@@ -23,6 +23,7 @@ final class MenuPlan
         private Cookbook $cookbook,
         private Diners $diners,
         private MutationRecorder $audit,
+        private MealDistribution $distribution,
     ) {}
 
     /** @return array<string,mixed> */
@@ -30,10 +31,13 @@ final class MenuPlan
     {
         return DB::transaction(function () use ($context, $project, $meal): array {
             $counts = $this->diners->servings($context, $project, $meal);
+            $rows = $this->planning($context, $project->id)->where('meal', $meal)->get();
+            $distribution = $this->distributions($context, $project, [$meal => $counts], $rows);
+            $plan = $distribution[$meal] ?? [];
             $dishes = [];
-            foreach ($this->planning($context, $project->id)->where('meal', $meal)->get() as $row) {
+            foreach ($rows as $row) {
                 $recipe = $this->cookbook->version($context, $row->recipe_id, (int) $row->current_recipe_version);
-                $card = $this->card($row, $counts);
+                $card = $this->card($row, $counts, $plan);
                 $portions = $card['portions'];
                 $dishes[] = $card + [
                     'preparation' => $recipe['preparation'], 'preparationRichText' => $recipe['preparationRichText'],
@@ -47,42 +51,49 @@ final class MenuPlan
             }
 
             return ['total' => $counts['total'], 'children' => $counts['children'], 'dishes' => $dishes,
-                'groups' => array_intersect_key($counts, self::GROUPS)];
+                'groups' => array_intersect_key($counts, self::GROUPS),
+                'review' => in_array(null, $plan, true)];
         });
     }
 
-    /** @return list<array<string,mixed>> */
-    public function overview(ExecutionContext $context, ProjectRef $project, string $first, string $last): array
+    /**
+     * @param  array<string,string>  $times
+     * @return list<array<string,mixed>>
+     */
+    public function overview(ExecutionContext $context, ProjectRef $project, string $first, string $last, array $times = Meal::DAY_TIMES): array
     {
-        return DB::transaction(function () use ($context, $project, $first, $last): array {
+        return DB::transaction(function () use ($context, $project, $first, $last, $times): array {
             $days = [];
             $meals = [];
             $end = new DateTimeImmutable($last);
             for ($day = new DateTimeImmutable($first); $day <= $end; $day = $day->modify('+1 day')) {
                 $date = $day->format('Y-m-d');
                 $days[] = $date;
-                foreach (array_keys(Meal::DAY_TIMES) as $time) {
+                foreach (array_keys($times) as $time) {
                     $meals[] = $date.':'.$time;
                 }
             }
             $counts = $this->diners->servingsFor($context, $project, $meals);
-            $plans = $this->planning($context, $project->id)
-                ->whereBetween('meal', [$first.':', $last.':z'])
-                ->get()->groupBy('meal');
+            $rows = $this->planning($context, $project->id)
+                ->whereBetween('meal', [$first.':', $last.':z'])->get();
+            $distribution = $this->distributions($context, $project, $counts, $rows);
+            $plans = $rows->groupBy('meal');
             $result = [];
             foreach ($days as $date) {
                 $moments = [];
-                foreach (array_keys(Meal::DAY_TIMES) as $time) {
+                foreach (array_keys($times) as $time) {
                     $meal = $date.':'.$time;
                     $servings = $counts[$meal];
                     $cards = [];
                     foreach ($plans->get($meal, []) as $row) {
-                        $cards[] = $this->card($row, $servings);
+                        $cards[] = $this->card($row, $servings, $distribution[$meal] ?? []);
                     }
                     $moments[] = [
                         'time' => $time, 'total' => $servings['total'], 'children' => $servings['children'],
                         'groups' => array_intersect_key($servings, self::GROUPS),
-                        'dishes' => $cards, 'advice' => $this->advice($cards, $servings),
+                        'dishes' => $cards, 'advice' => array_key_exists($meal, $distribution)
+                            ? (in_array(null, $distribution[$meal], true) ? ['Controleer de porties via ‘In de keuken’.'] : ['Verdeling bevestigd.'])
+                            : $this->advice($cards, $servings),
                     ];
                 }
                 $result[] = ['date' => $date, 'moments' => $moments];
@@ -94,9 +105,10 @@ final class MenuPlan
 
     /**
      * @param  ServingCounts  $counts
+     * @param  array<string,?int>  $distribution
      * @return array{id:string,version:int,recipeId:string,recipeVersion:int,name:string,baseServings:int,portions:?int,fixed:?int,group:?string,course:?string,position:?int}
      */
-    private function card(stdClass $row, array $counts): array
+    private function card(stdClass $row, array $counts, array $distribution): array
     {
         $fixed = $row->fixed_servings === null ? null : (int) $row->fixed_servings;
         $group = $row->portion_group === null ? null : (string) $row->portion_group;
@@ -106,7 +118,8 @@ final class MenuPlan
             'needs' => $counts['needs'],
             default => $counts['total'],
         };
-        $portions = $fixed ?? ($counts['expired'] ? null : $groupCount);
+        $portions = array_key_exists($row->id, $distribution)
+            ? $distribution[$row->id] : ($fixed ?? ($counts['expired'] ? null : $groupCount));
 
         return [
             'id' => (string) $row->id, 'version' => (int) $row->version, 'recipeId' => (string) $row->recipe_id,
@@ -218,9 +231,12 @@ final class MenuPlan
             ->orderBy('ri.position')->get();
         $meals = array_values($ingredients->pluck('meal')->unique()->all());
         $counts = $this->diners->servingsFor($context, $project, $meals);
+        $rows = $this->planning($context, $project->id)
+            ->whereBetween('meal', [$project->startsOn.':', $project->endsOn.':z'])->get();
+        $distribution = $this->distributions($context, $project, $counts, $rows);
         $result = [];
         foreach ($ingredients as $row) {
-            $card = $this->card($row, $counts[$row->meal]);
+            $card = $this->card($row, $counts[$row->meal], $distribution[$row->meal] ?? []);
             $result[] = [
                 'ingredient' => (string) $row->ingredient_id, 'name' => (string) $row->ingredient_name,
                 'unit' => (string) $row->unit,
@@ -238,6 +254,77 @@ final class MenuPlan
         $units = (int) $whole * 10000 + (int) str_pad($fraction, 4, '0', STR_PAD_RIGHT);
 
         return $units * $portions / ($base * 10000);
+    }
+
+    /**
+     * @param  array<string,ServingCounts>  $counts
+     * @param  iterable<stdClass>  $rows
+     * @return array<string,array<string,?int>>
+     */
+    private function distributions(ExecutionContext $context, ProjectRef $project, array $counts, iterable $rows): array
+    {
+        $byMeal = [];
+        foreach ($rows as $row) {
+            if (isset($counts[$row->meal])) {
+                $byMeal[$row->meal][] = $row;
+            }
+        }
+        $plans = $this->distribution->portions($context, $project, $counts, static function (array $keys) use ($byMeal): iterable {
+            foreach ($keys as $key) {
+                yield from $byMeal[$key] ?? [];
+            }
+        });
+        $result = [];
+        foreach ($byMeal as $meal => $dishes) {
+            if (isset($plans[$meal])) {
+                $result[$meal] = $plans[$meal];
+                continue;
+            }
+            $stale = array_key_exists($meal, $plans);
+            $main = array_any($dishes, static fn (stdClass $dish): bool => $dish->course === 'main') ? 'main' : null;
+            $groups = [];
+            foreach ($dishes as $dish) {
+                if ($dish->course !== $main) {
+                    continue;
+                }
+                if ($stale) {
+                    // A previous combination may have moved servings between groups.
+                    $result[$meal][$dish->id] = null;
+                } elseif ($dish->fixed_servings === null && ($main !== null || $dish->portion_group !== null)) {
+                    $groups[$dish->portion_group ?? 'total'][] = $dish->id;
+                }
+            }
+            // An explicit main for everyone overlaps every populated automatic group.
+            $overlap = isset($groups['total']) && array_any(array_keys($groups),
+                static fn (string $group): bool => $group !== 'total' && ($counts[$meal][$group] ?? 0) > 0);
+            foreach ($groups as $group => $ids) {
+                if (($overlap || count($ids) > 1) && ($counts[$meal][$group] ?? 0) > 0) {
+                    foreach ($ids as $id) {
+                        $result[$meal][$id] = null;
+                    }
+                }
+            }
+        }
+
+        return $result;
+    }
+
+    /** @return array<string,mixed> */
+    public function service(ExecutionContext $context, ProjectRef $project, string $meal): array
+    {
+        $counts = $this->diners->servings($context, $project, $meal);
+        $sheet = $this->sheet($context, $project, $meal);
+        $data = ['sheet' => $sheet, 'expired' => $counts['expired'], 'totalOverride' => $counts['totalOverride']];
+        if ($counts['expired'] || ! $this->access->permitsProject($context, $project, KitchenAccess::PEOPLE)
+            || ! $this->access->permitsProject($context, $project, KitchenAccess::NAMES)
+            || ! $this->access->permitsProject($context, $project, KitchenAccess::REPORT_NAMES)) {
+            return $data + ['people' => null, 'canSave' => false, 'stale' => false];
+        }
+        $rows = $this->planning($context, $project->id)->where('meal', $meal)->get();
+        $data['canSave'] = $this->access->permitsProject($context, $project, KitchenAccess::PLAN)
+            && $this->access->permitsProject($context, $project, KitchenAccess::EDIT);
+
+        return $data + $this->distribution->details($context, $project, $meal, $counts, $rows, $sheet['dishes']);
     }
 
     private function rows(ExecutionContext $context, string $project): Builder

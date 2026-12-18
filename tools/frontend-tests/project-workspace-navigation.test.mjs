@@ -75,23 +75,36 @@ test('the app toolbar opens anchored menus in a separate layer and keeps the per
             },
         }),
     });
-    const href = '/organisations/example/kitchen/reports/meal-counts/summer';
+    const service = '/organisations/example/kitchen/projects/summer/service';
+    const meal = 'date=2027-07-12&time=dinner';
+    const home = service + '?' + meal;
+    const cook = service + '?mode=cook&' + meal;
+    const serve = service + '?mode=serve&' + meal;
+    const fullMenu = '/organisations/example/kitchen/projects/summer/menu/print?view=full';
+    const href = '/organisations/example/kitchen/reports/servings/summer';
+    const otherApp = '/organisations/example/project-finance/projects/summer';
     const config = '/organisations/example/kitchen/configuration';
     const switchTarget = '/organisations/example/kitchen/projects/day';
     const link = (label, href, current = false) => ({ label, href, current });
+    const reportLinks = [
+        link('Aantallen per maaltijd', href),
+        link('Keukenblad', cook),
+        link('Voedingsnoden per persoon', serve, true),
+        link('Volledig kampmenu', fullMenu),
+    ];
     const menu = {
-        name: 'Proviand', links: [link('Overzicht', '/organisations/example/kitchen')],
-        configuration: [link('Rollen & rechten', config)], reports: [link('Aantallen per maaltijd', href, true)],
+        name: 'Proviand', links: [link('In de keuken', home)],
+        configuration: [link('Rollen & rechten', config)], reports: reportLinks,
         sections: [
             { label: 'Planning', items: [link('Crew', '/crew'), link('Eters', '/day'), link('Menu', '/menu'), link('Recepten', '/recipes?project=summer')] },
             { label: 'Aankopen', items: [link('Aankooplijst', '/purchases'), link('Standaardaankopen', '/purchases/standards')] },
-            { label: 'Rapportages', items: [link('Aantallen per maaltijd', href, true)] },
+            { label: 'Rapportages', items: reportLinks },
             { label: 'Onbeschikbaar', items: [] },
         ],
         project: { id: 'summer', name: 'Zomerkamp' },
         switches: [link('Kookdag', switchTarget)],
         projectIndex: '/organisations/example/kitchen/projects',
-        projectApps: [link('Proviand', '/organisations/example/kitchen/projects/summer')],
+        projectApps: [link('Proviand', home), link('Kas', otherApp)],
     };
     await act(async () => root.render(React.createElement(AppWorkspaceMenu, { menu })));
 
@@ -107,8 +120,11 @@ test('the app toolbar opens anchored menus in a separate layer and keeps the per
     assert.match(reports.className, /bg-primary-subtle/);
     assert.equal(toolbar.querySelector('strong').textContent, 'Zomerkamp');
     assert.equal(toolbar.querySelector('nav').getAttribute('aria-label'), 'Project wisselen');
+    const directLinks = toolbar.querySelectorAll('nav[aria-label="Menu Proviand"] a');
+    assert.deepEqual([...directLinks].map((item) => item.textContent), ['In de keuken']);
+    assert.equal(directLinks[0].getAttribute('href'), home);
     await press(apps, 'ArrowDown');
-    assert.equal(openMenu().querySelector('a').getAttribute('href'), menu.projectApps[0].href);
+    assert.deepEqual([...openMenu().querySelectorAll('a')].map((item) => item.getAttribute('href')), [otherApp]);
     await press(openMenu(), 'Escape');
 
     await press(planning, 'ArrowDown');
@@ -121,7 +137,8 @@ test('the app toolbar opens anchored menus in a separate layer and keeps the per
     assert.equal(reports.getAttribute('aria-expanded'), 'true');
     assert.ok(openMenu());
     assert.equal(toolbar.contains(openMenu()), false);
-    assert.equal(openMenu().querySelector('a[aria-current="page"]').getAttribute('href'), href);
+    assert.deepEqual([...openMenu().querySelectorAll('a')].map((item) => item.getAttribute('href')), [href, cook, serve, fullMenu]);
+    assert.equal(openMenu().querySelector('a[aria-current="page"]').getAttribute('href'), serve);
     await press(openMenu(), 'Escape');
     assert.equal(openMenu(), null);
     assert.equal(document.activeElement, reports);
