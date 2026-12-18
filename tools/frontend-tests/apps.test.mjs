@@ -205,6 +205,36 @@ test('Proviand counts one plate per person across preferences, restrictions, fil
         assignments: Object.entries(draft.selected).map(([key, dish]) => ({ key, dish })) }), draft);
 });
 
+test('Proviand renders an optional complete recipe once per group without changing the portion count', async () => {
+    const { ServiceReport } = load('kitchen/menu', {
+        './service-plan': await import('../../apps/core/resources/js/composition-pages/kitchen/service-plan.ts'),
+        '@kampilo/ui/components/dialog': {}, '@kampilo/ui/components/rich-text-viewer': {},
+        './day-navigation': {}, './diet-fields': {}, './kitchen-request': {},
+        './shared': load('kitchen/shared', { '@kampilo/ui/components/dialog': {}, './kitchen-request': {} }),
+    });
+    const dish = {
+        id: 'one', name: 'Bonenburger', group: 'needs', portions: 2, baseServings: 4, fixed: null, recipeVersion: 3,
+        ingredients: [{ name: 'Sla', baseQuantity: 120, quantity: 60, unit: 'g' }],
+        equipment: [{ name: 'Schaal', quantity: 1 }], preparation: 'Was de sla.',
+    };
+    const member = {
+        name: 'Lou', key: 'p', wishes: ['vegetarian'], needs: [{ type: 'intolerance', name: 'Melk', substance: 'milk' }],
+        projectInstruction: 'Apart bord', conflicts: { soup: ['Melk'] },
+    };
+    const sheet = (recipes, members) => renderToStaticMarkup(React.createElement(ServiceReport, {
+        title: 'Kamp · 17 juli · Avondmaal',
+        report: { count: members.length, total: 3, recipes, groups: [{ dish, members }], other: [{ id: 'soup', name: 'Soep' }] },
+    }));
+    const personal = sheet(true, [member]);
+    for (const expected of ['1 op deze lijst', '2 porties in totaal', '60 g', 'Was de sla.', 'Schaal', 'Apart bord',
+        'Soep vermeldt Melk', 'Vegetarisch', 'Intolerantie', '17 juli', 'Avondmaal']) assert.ok(personal.includes(expected), expected);
+    assert.doesNotMatch(personal, /Robin/);
+    const together = sheet(true, [member, { ...member, key: 'q', name: 'Robin' }]);
+    assert.match(together, /Robin/);
+    assert.equal(together.split('Was de sla.').length, 2);
+    assert.doesNotMatch(sheet(false, [member]), /Was de sla|60 g/);
+});
+
 test('Proviand combines only the selected profiles, checks the same substance and protects the whole meal', async () => {
     const { matchesPerson, shareDish, distribution } = await import(
         '../../apps/core/resources/js/composition-pages/kitchen/service-plan.ts'

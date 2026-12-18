@@ -1335,7 +1335,7 @@ type ServicePrint = {
     other: Dish[];
 };
 
-function ServiceReport({ report, title }: { report: ServicePrint; title: string }) {
+export function ServiceReport({ report, title }: { report: ServicePrint; title: string }) {
     return <div className="hidden print:block">
         <h2 className="text-lg font-bold">{title} · {report.recipes ? 'Recepten per groep' : 'Uitdelen'}</h2>
         <p>Vertrouwelijk · {report.count} van {report.total} personen met aandachtspunten</p>
@@ -1739,7 +1739,8 @@ function ServiceView({ organisation, project, date, time, times, mode: initial }
                     </>}
                 </div>
             )}
-            {printing && <ServiceReport report={printing} title={project.name + ' · ' + title + ' · ' + date} />}
+            {printing && date && <ServiceReport report={printing}
+                title={project.name + ' · ' + new Intl.DateTimeFormat('nl-BE', { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(date)) + ' · ' + times[time]} />}
         </KitchenScreen>
     );
 }
