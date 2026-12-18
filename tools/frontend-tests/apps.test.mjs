@@ -99,10 +99,10 @@ test('Proviand keeps the count order and colour for each dish across menu layout
         make('Blauw', null), make('Amber', 'ordinary'), make('Groen A', 'vegi'),
     ]);
     const moment = { time: 'lunch', total: 14, groups: { needs: null, vegi: 4, ordinary: 10 }, dishes, advice: [] };
-    const screen = (view, print) => {
+    const screen = (view, print, archive = false) => {
         const html = renderToStaticMarkup(React.createElement(Menu, {
             organisation: { id: 'group' }, project: { id: 'summer', startsOn: date, endsOn: date, name: 'Test' },
-            view, date, print, time: 'lunch', times: { lunch: 'Lunch' }, days: [{ date, moments: [moment] }],
+            view, date, print, archive, time: 'lunch', times: { lunch: 'Lunch' }, days: [{ date, moments: [moment] }],
             sheet: moment, choices: [], canPlan: false,
         }));
         return new JSDOM(html).window.document;
@@ -166,7 +166,8 @@ test('Proviand keeps the count order and colour for each dish across menu layout
         assert.ok(cell.classList.contains('md:border-l'));
     }
     for (const print of [true, false]) {
-        const sheet = screen('meal', print);
+        // Full recipe sheets remain available for print and read-only archives.
+        const sheet = screen('meal', print, !print);
         assertCounts(sheet);
         const headers = [...sheet.querySelectorAll('article header')];
         for (const [i, column] of [0, 1, 1, 2, 3].entries()) {
@@ -355,7 +356,7 @@ test('Moduleoverzicht en keuken houden grote groepen compact en tellen de volled
     const dialog = { Dialog: plain, DialogContent: plain, DialogTitle: plain, DialogDescription: plain };
     const visits = [];
     const { default: Menu } = load('kitchen/menu', {
-        '@inertiajs/react': { ...views['@inertiajs/react'], router: { replace: (params) => visits.push(params.url), on: () => () => {} } },
+        '@inertiajs/react': { ...views['@inertiajs/react'], router: { visit: (url) => visits.push(url), replace: (params) => visits.push(params.url), on: () => () => {} } },
         './service-plan': await import('../../apps/core/resources/js/composition-pages/kitchen/service-plan.ts'),
         '@kampilo/ui/components/dialog': dialog, '@kampilo/ui/components/rich-text-viewer': {},
         './day-navigation': { DayNavigation: () => null }, './diet-fields': {},
@@ -383,9 +384,63 @@ test('Moduleoverzicht en keuken houden grote groepen compact en tellen de volled
     assert.ok(visits.every((url) => !/Fictief|id71/.test(url)));
     assert.match(visits.at(-1), /mode=cook/);
     await click('Voor wie? · 72 aparte porties');
-    assert.equal(container.querySelectorAll('h4').length, 4);
-    meal.people = null;
+    assert.deepEqual([...container.querySelectorAll('h4')].filter((n) => n.textContent.startsWith('Fictief')).map((n) => n.textContent),
+        ['Fictief 0', 'Fictief 1', 'Fictief 2', 'Fictief 3']);
+    // Enter the exact meal from either route. Plannen used to drop the task
+    // selector and expand every recipe, making it impossible to return directly.
+    const plan = { ...props, view: 'meal', today: null, archive: false, print: false,
+        days: [], sheet: meal.sheet, choices: [], canPlan: true };
+    delete plan.service;
+    delete plan.mode;
+    const frame = (task, title) => {
+        const tabs = container.querySelector('[aria-label="Maaltijd"]');
+        assert.deepEqual([...tabs.querySelectorAll('button')].map((b) => b.textContent), ['Plannen', 'Koken', 'Verdelen']);
+        assert.equal(tabs.querySelector('[aria-pressed=true]').textContent, task);
+        const totals = container.querySelector('[aria-label="Hele maaltijd"]');
+        assert.deepEqual([...totals.querySelectorAll('button')].map((b) => b.getAttribute('aria-label')),
+            ['Eters · 72', 'Aparte borden · 72', 'Gerechten · 1']);
+        const panel = container.querySelector('section[aria-label="' + title + '"]');
+        assert.equal(panel.querySelector('header h3').textContent, title);
+        assert.equal(container.querySelector('select').value, 'lunch');
+        assert.ok(container.querySelector('a[href*="view=full"][href*="focus=2027-07-12-lunch"]'));
+        assert.ok(container.querySelector('a[href*="/menu/print?view=meal&date=2027-07-12&time=lunch"]'));
+        assert.doesNotMatch(container.textContent, /Testrecept/);
+        return [tabs.className, totals.className, panel.className, panel.querySelector('header').className];
+    };
     meal.confirmed = false;
+    await act(async () => root.render(h(Menu, plan)));
+    const expected = frame('Plannen', 'Gerechten plannen');
+    assert.match(container.textContent, /\+ Gerecht/);
+    assert.doesNotMatch(container.textContent, /Fictief/);
+    await click('Koken');
+    assert.match(visits.at(-1), /service\?date=2027-07-12&time=lunch&mode=cook$/);
+    await click('Verdelen');
+    assert.match(visits.at(-1), /service\?date=2027-07-12&time=lunch&mode=serve$/);
+    await click('Eetgroepen');
+    assert.ok(container.querySelector('button[aria-label="Vegi: 72"]'));
+    await act(async () => root.render(h(Menu, props)));
+    assert.deepEqual(frame('Koken', 'Gerechten bereiden'), expected);
+    await click('Verdelen');
+    assert.deepEqual(frame('Verdelen', 'Borden verdelen'), expected);
+    assert.equal(container.querySelectorAll('h4').length, 4);
+    await click('Controleer verdeling');
+    assert.equal([...container.querySelectorAll('button')].find((b) => b.textContent === 'Verdeling bevestigen').disabled, true);
+    await click('Plannen');
+    assert.match(visits.at(-1), /menu\?view=meal&date=2027-07-12&time=lunch$/);
+    meal.sheet.total = 80;
+    meal.sheet.groups.ordinary = 8;
+    await act(async () => root.render(h(Menu, { ...props, mode: 'serve', date: '2027-07-14' })));
+    await click('8 overige eters');
+    assert.ok(container.querySelector('select option[value=""]')?.textContent.includes('gewone hoofdgerecht'));
+    await click('Terug naar de borden');
+    assert.equal(container.querySelectorAll('h4').length, 4);
+    await click('Filters');
+    await click('Toon 72 van 72');
+    assert.ok(container.querySelector('[aria-label="Eters · 80"]'));
+    meal.people = null;
+    await act(async () => root.render(h(Menu, { ...plan, canPlan: false })));
+    assert.doesNotMatch(container.textContent, /Fictief|Uitdelen|Verdelen|Beheren|\+ Gerecht|Aparte borden/);
+    assert.equal(container.querySelector('[aria-label="Maaltijd"] [aria-pressed=true]').textContent, 'Plannen');
     await act(async () => root.render(h(Menu, { ...props, date: '2027-07-13' })));
     assert.doesNotMatch(container.textContent, /Fictief|Uitdelen|Voor wie\?/);
     assert.match(container.textContent, /anonieme keukenblad/);
