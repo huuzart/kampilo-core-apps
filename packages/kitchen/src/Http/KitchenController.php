@@ -83,6 +83,10 @@ final class KitchenController
                 ? $this->diners->names($context, $project, $meal, $mode === 'named') : null];
         });
 
+        if ($mode === 'servings' && $request->routeIs('kitchen.web.*')) {
+            $data['canMenu'] = ! $archive && $this->access->permitsProject($context, $project, KitchenAccess::MENU);
+        }
+
         return $this->screen($request, 'index', $data + [
             'project' => ['id' => $project->id, 'name' => $project->name, 'startsOn' => $project->startsOn, 'endsOn' => $project->endsOn, 'archived' => $archive],
             'mode' => $mode, 'date' => $input['date'] ?? null, 'time' => $input['time'] ?? null, 'times' => Meal::TIMES,

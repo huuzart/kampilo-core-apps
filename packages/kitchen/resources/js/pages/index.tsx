@@ -1,20 +1,21 @@
-import { router } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { Button } from '@kampilo/ui/components/button';
 import { Card, CardContent } from '@kampilo/ui/components/card';
 import { Input } from '@kampilo/ui/components/input';
 import { Label } from '@kampilo/ui/components/label';
 import { useState } from 'react';
 import { selectClass } from './diet-fields';
-import { KitchenScreen, type Organisation } from './shared';
+import { kitchen, KitchenScreen, type Organisation } from './shared';
 
 type Props = {
     organisation: Organisation;
     project: { id: string; name: string; startsOn: string; endsOn: string; archived: boolean };
-    counts: { ordinary: number | null; special: number | null; total: number | null };
+    counts: { ordinary: number | null; special: number | null; total: number | null; totalOverride: number | null };
     date: string | null;
     time: string | null;
     times: Record<string, string>;
     pageUrl: string;
+    canMenu?: boolean;
 };
 
 const reportDate = new Intl.DateTimeFormat('nl-BE', {
@@ -28,7 +29,8 @@ function MealPicker({
     time,
     times,
     pageUrl,
-}: Pick<Props, 'project' | 'date' | 'time' | 'times' | 'pageUrl'>) {
+    serviceUrl,
+}: Pick<Props, 'project' | 'date' | 'time' | 'times' | 'pageUrl'> & { serviceUrl: string | null }) {
     const [day, setDay] = useState(date ?? project.startsOn);
     const [meal, setMeal] = useState(time ?? 'lunch');
     const archive = project.archived ? { archive: '1' } : {};
@@ -70,6 +72,13 @@ function MealPicker({
             <Button type="submit" variant="outline">
                 Toon eetmoment
             </Button>
+            {serviceUrl && day && day >= project.startsOn && day <= project.endsOn && (
+                <Button asChild>
+                    <Link href={serviceUrl + '?' + new URLSearchParams({ date: day, time: meal })}>
+                        In de keuken
+                    </Link>
+                </Button>
+            )}
             {date && (
                 <Button
                     type="button"
@@ -89,7 +98,8 @@ function MealPicker({
 }
 
 
-export default function ServingReport({ organisation, project, counts, date, time, times, pageUrl }: Props) {
+export default function ServingReport({ organisation, project, counts, date, time, times, pageUrl, canMenu }: Props) {
+    const serviceUrl = canMenu && !project.archived ? kitchen(organisation.id) + '/projects/' + project.id + '/service' : null;
     const quantities = [
         ['Gewone porties', counts.ordinary],
         ['Speciale porties', counts.special],
@@ -105,7 +115,9 @@ export default function ServingReport({ organisation, project, counts, date, tim
                     Afdrukken
                 </Button>
             </div>
-            <MealPicker key={(date ?? '') + ':' + (time ?? '')} {...{ project, date, time, times, pageUrl }} />
+            {project.startsOn && project.endsOn && (
+                <MealPicker key={project.id + ':' + date + ':' + time} {...{ project, date, time, times, pageUrl, serviceUrl }} />
+            )}
             <Card>
                 <CardContent className="grid gap-3">
                     {date && time ? (
@@ -129,6 +141,19 @@ export default function ServingReport({ organisation, project, counts, date, tim
                             </div>
                         ))}
                     </dl>
+                    {date && counts.totalOverride != null && counts.total !== null && (
+                        counts.total > counts.totalOverride ? (
+                            <p role="alert" className="font-medium text-destructive">
+                                Het ingestelde totaal van {counts.totalOverride} is te laag voor {counts.special} speciale porties.
+                                Controleer de aanwezigen en pas het totaal aan bij Eters.
+                            </p>
+                        ) : (
+                            <p className="text-sm text-muted-foreground">
+                                Vast totaal van {counts.totalOverride} eters. Bij minder speciale porties stijgt het aantal gewone porties.
+                                Verlaag het totaal bij Eters als er ook minder mensen mee-eten.
+                            </p>
+                        )
+                    )}
                 </CardContent>
             </Card>
         </KitchenScreen>

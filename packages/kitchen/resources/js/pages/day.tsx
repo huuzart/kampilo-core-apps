@@ -29,6 +29,7 @@ type Meal = {
     counts: {
         total: number | null;
         totalOverride: number | null;
+        special: number | null;
         version: number;
     };
 };
@@ -114,8 +115,9 @@ function DayCountForm({
             }}
         >
             <p className="text-sm text-muted-foreground">
-                Vul het totaal per eetmoment in, inclusief speciale porties uit
-                Connect. Een leeg veld gebruikt de projectstandaard.
+                Vul het totaal in, inclusief speciale porties. Een leeg veld gebruikt de automatische telling.
+                Bij een vast totaal vervangt een gewone portie elke weggevallen speciale portie.
+                Verlaag het totaal als er minder mensen mee-eten.
             </p>
             {copyDays.length > 0 && (
                 <label className="grid gap-1 text-sm font-medium sm:max-w-xs">
@@ -158,11 +160,11 @@ function DayCountForm({
                         {label}
                         <Input
                             type="number"
-                            min={0}
+                            min={draft[time] === undefined ? 0 : counts.special ?? 0}
                             max={100000}
                             step={1}
                             disabled={busy}
-                            placeholder={String(counts.total ?? '')}
+                            placeholder={draft[time] === '' ? 'Automatisch' : String(counts.total ?? '')}
                             value={draft[time] ?? counts.totalOverride ?? ''}
                             onChange={(event) => {
                                 const value = event.target.value;
@@ -172,6 +174,21 @@ function DayCountForm({
                                 }));
                             }}
                         />
+                        {draft[time] === '' ? (
+                            <span className="text-xs text-muted-foreground">Na bewaren wordt dit aantal automatisch berekend.</span>
+                        ) : draft[time] !== undefined ? (
+                            <span className="text-xs text-muted-foreground">Minstens {counts.special ?? 0} voor speciale porties.</span>
+                        ) : counts.totalOverride !== null && counts.special !== null && counts.special > counts.totalOverride ? (
+                            <span className="text-xs text-destructive">
+                                Ingesteld op {counts.totalOverride}, maar er zijn {counts.special} speciale porties.
+                                Controleer het totaal.
+                            </span>
+                        ) : (
+                            <span className="text-xs text-muted-foreground">
+                                {counts.totalOverride === null ? 'Automatisch' : 'Vast totaal'} · {counts.total ?? '—'} eters,
+                                waarvan {counts.special ?? '—'} speciaal
+                            </span>
+                        )}
                     </label>
                 ))}
             </div>
@@ -414,6 +431,15 @@ export default function Day(props: Props) {
                                                         total={day.totals[time]}
                                                         onSelect={(scope) => setBreakdown({ date: day.date, time, scope })}
                                                     />
+                                                    {canMenu && (day.totals[time] ?? 0) > 0 && (
+                                                        <Link
+                                                            href={`${root}/projects/${project.id}/service?` + new URLSearchParams({ date: day.date, time })}
+                                                            className="col-span-2 flex min-h-9 items-center justify-center gap-1 text-xs font-medium text-primary hover:underline print:hidden"
+                                                            aria-label={'In de keuken · ' + dayLabel.format(new Date(day.date)) + ' · ' + label}
+                                                        >
+                                                            In de keuken <ChevronRight className="size-3" aria-hidden="true" />
+                                                        </Link>
+                                                    )}
                                                 </td>
                                             ))}
                                         </tr>

@@ -204,3 +204,56 @@ test('Proviand counts one plate per person across preferences, restrictions, fil
     assert.deepEqual(propose({ ...data, confirmed: true, ordinary: draft.ordinary,
         assignments: Object.entries(draft.selected).map(([key, dish]) => ({ key, dish })) }), draft);
 });
+
+test('Proviand combines only the selected profiles, checks the same substance and protects the whole meal', async () => {
+    const { matchesPerson, shareDish, distribution } = await import(
+        '../../apps/core/resources/js/composition-pages/kitchen/service-plan.ts'
+    );
+    const one = { key: 'a', name: 'Fien', wishes: ['vegetarian'], conflicts: {}, needs: [
+        { type: 'intolerance', substance: 'milk' }, { type: 'allergy', substance: 'peanuts' },
+    ] };
+    const two = { key: 'b', name: 'Lou', wishes: [], needs: [{ type: 'allergy', substance: 'soy' }], conflicts: { tofu: ['Soja'] } };
+    const three = { key: 'c', name: 'Sam', wishes: ['vegetarian'], needs: [], conflicts: {} };
+    const people = [one, two, three];
+    assert.equal(matchesPerson(one, 'allergy', '', 'milk'), false);
+    assert.equal(matchesPerson(one, 'intolerance', 'FI', 'milk'), true);
+    assert.equal(matchesPerson(one, 'wish/vegetarian', '', 'peanuts'), true);
+    assert.equal(matchesPerson(one, 'combined', 'Lou', 'peanuts'), false);
+    const dishes = ['regular', 'tofu', 'beans'].map((id) => ({ id, group: null, fixed: null, course: 'main' }));
+    const draft = { ordinary: 'regular', selected: { a: '', b: '', c: 'tofu' } };
+    for (const [visible, keys, id] of [
+        [people, ['a', 'b'], 'tofu'], [people, ['a', 'b'], 'unknown'], [people, ['a', 'a'], 'beans'],
+        [people, ['a'], 'beans'], [[one, three], ['a', 'b'], 'beans'], [[one, { ...two, changed: true }], ['a', 'b'], 'beans'],
+    ]) assert.equal(shareDish(draft, visible, dishes, keys, id), null);
+    const next = shareDish(draft, [one, two], dishes, ['a', 'b'], 'beans');
+    assert.deepEqual(next, { ordinary: 'regular', selected: { a: 'beans', b: 'beans', c: 'tofu' } });
+    assert.deepEqual(draft.selected, { a: '', b: '', c: 'tofu' });
+    const data = { people, sheet: { total: 120, groups: { ordinary: 117 }, dishes } };
+    assert.deepEqual(distribution(data, next).portions, { regular: 117, tofu: 1, beans: 2 });
+});
+
+test('Proviand prints only reauthorised people grouped by dish id and refuses incomplete or superseded reports', async () => {
+    const { confirmedGroups } = await import('../../apps/core/resources/js/composition-pages/kitchen/service-plan.ts');
+    const people = ['a', 'b', 'c'].map((key) => ({ key, name: key, conflicts: {}, changed: false }));
+    const dishes = ['x', 'y'].map((id, i) => ({ id, name: 'Burger', fixed: null, group: null, course: 'main', portions: i ? 57 : 2 }));
+    const sheet = { dishes, groups: { ordinary: 56 }, total: 59 };
+    const meal = {
+        stamp: 'meal', version: 2, confirmed: true, people, sheet, ordinary: 'y',
+        assignments: people.map(({ key }) => ({ key, dish: key === 'c' ? 'y' : 'x' })),
+    };
+    const fresh = structuredClone(meal);
+    const subset = confirmedGroups(meal, fresh, ['a']);
+    assert.deepEqual([...subset.keys()], ['x']);
+    assert.deepEqual(subset.get('x'), [people[0]]);
+    assert.equal(subset.get('x')[0], fresh.people[0]);
+    assert.equal(fresh.sheet.dishes[0].portions, 2);
+    const full = confirmedGroups(meal, fresh, ['a', 'b', 'c']);
+    assert.deepEqual([...full.values()].map((members) => members.length), [2, 1]);
+    for (const changed of [
+        { confirmed: false }, { people: null }, { expired: true }, { stamp: 'new' }, { version: 3 }, { stale: true },
+        { assignments: [] }, { assignments: [meal.assignments[0], ...meal.assignments.slice(0, 2)] },
+        { people: [{ ...people[0], conflicts: { x: ['Soja'] } }, ...people.slice(1)] },
+        { sheet: { ...sheet, dishes: [{ ...dishes[0], portions: 1 }, dishes[1]] } },
+    ]) assert.equal(confirmedGroups(meal, { ...fresh, ...changed }, ['a']), null);
+    for (const keys of [[], ['a', 'a'], ['a', 'missing']]) assert.equal(confirmedGroups(meal, fresh, keys), null);
+});

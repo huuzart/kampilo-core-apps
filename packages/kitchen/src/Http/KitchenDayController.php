@@ -62,7 +62,8 @@ final class KitchenDayController
                     $meal = $date.':'.$time;
                     $mealCounts = $counts[$meal];
                     $rows[] = ['time' => $time, 'label' => $label, 'counts' => $api ? $mealCounts : [
-                        'total' => $mealCounts['total'], 'totalOverride' => $mealCounts['totalOverride'], 'version' => $mealCounts['version'],
+                        'total' => $mealCounts['total'], 'totalOverride' => $mealCounts['totalOverride'],
+                        'special' => $mealCounts['special'], 'version' => $mealCounts['version'],
                     ], 'preview' => $preview[$meal]['total'] ?? null];
                 }
 

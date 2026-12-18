@@ -1162,6 +1162,36 @@ final class KitchenTest extends TestCase
         $this->assertDatabaseCount('kitchen_eaters', 0);
     }
 
+    public function test_web_report_respects_menu_access_and_exposes_a_fixed_total_below_the_current_attendance(): void
+    {
+        $api = $this->api();
+        $headers = $this->adminToken();
+        $base = '/organisations/'.$this->tenant->id.'/kitchen';
+        $day = $base.'/projects/'.$this->project.'/day';
+        $date = '2027-07-12';
+        $this->actingAs($this->admin)->putJson($day.'/counts', [
+            'date' => $date, 'changes' => [['time' => 'morning-snack', 'total' => 0, 'version' => 0]],
+        ])->assertNoContent();
+
+        $contact = $this->person('Robin', $headers);
+        $this->putJson($api.'/contacts/'.$contact.'/diet', [
+            'revision' => null, 'wishes' => ['vegetarian'], 'needs' => [],
+        ], $headers)->assertNoContent();
+        $this->postJson($api.'/projects/'.$this->project.'/crew/participants', [
+            'contacts' => [$contact], 'apps' => [KitchenAccess::APP],
+        ], $headers)->assertNoContent();
+
+        $this->actingAs($this->admin)->get($day.'?date='.$date)->assertInertia(fn (Assert $page) => $page->component('kitchen/day')
+            ->where('rows.1.time', 'morning-snack')->where('rows.1.counts.totalOverride', 0)
+            ->where('rows.1.counts.special', 1)->where('rows.1.counts.total', 1)->missing('people'));
+        $report = $base.'/reports/servings/'.$this->project.'?date='.$date.'&time=morning-snack';
+        $this->get($report)->assertInertia(fn (Assert $page) => $page->component('kitchen/index')
+            ->where('canMenu', true)->where('date', $date)->where('time', 'morning-snack')
+            ->where('counts.totalOverride', 0)->where('counts.special', 1)->where('counts.total', 1)->where('people', null));
+        $this->actingAs($this->viewer)->get($report)->assertInertia(fn (Assert $page) => $page->component('kitchen/index')
+            ->where('canMenu', false)->where('counts.total', 1)->where('people', null));
+    }
+
     public function test_web_diners_uses_one_total_and_connect_is_the_only_diet_source(): void
     {
         $api = $this->api();
