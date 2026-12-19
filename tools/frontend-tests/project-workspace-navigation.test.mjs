@@ -115,6 +115,15 @@ test('the app toolbar opens anchored menus in a separate layer and keeps the per
     const press = async (target, key) => act(async () => {
         target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key }));
     });
+    const closeWithEscape = async (trigger) => {
+        await press(openMenu(), 'Escape');
+        // Radix restores focus on the next timer after unmount. Finish that
+        // keyboard interaction before opening another menu in the same toolbar.
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+        assert.equal(openMenu(), null);
+        assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+        assert.ok(document.activeElement === trigger, 'Escape must restore focus to ' + trigger.textContent);
+    };
     assert.equal(openMenu(), null);
     assert.equal(reports.getAttribute('aria-expanded'), 'false');
     assert.match(reports.className, /bg-primary-subtle/);
@@ -125,23 +134,21 @@ test('the app toolbar opens anchored menus in a separate layer and keeps the per
     assert.equal(directLinks[0].getAttribute('href'), home);
     await press(apps, 'ArrowDown');
     assert.deepEqual([...openMenu().querySelectorAll('a')].map((item) => item.getAttribute('href')), [otherApp]);
-    await press(openMenu(), 'Escape');
+    await closeWithEscape(apps);
 
     await press(planning, 'ArrowDown');
     assert.deepEqual([...openMenu().querySelectorAll('a')].map((item) => item.textContent), ['Crew', 'Eters', 'Menu', 'Recepten']);
-    await press(openMenu(), 'Escape');
+    await closeWithEscape(planning);
     await press(purchases, 'ArrowDown');
     assert.deepEqual([...openMenu().querySelectorAll('a')].map((item) => item.textContent), ['Aankooplijst', 'Standaardaankopen']);
-    await press(openMenu(), 'Escape');
+    await closeWithEscape(purchases);
     await press(reports, 'ArrowDown');
     assert.equal(reports.getAttribute('aria-expanded'), 'true');
     assert.ok(openMenu());
     assert.equal(toolbar.contains(openMenu()), false);
     assert.deepEqual([...openMenu().querySelectorAll('a')].map((item) => item.getAttribute('href')), [href, cook, serve, fullMenu]);
     assert.equal(openMenu().querySelector('a[aria-current="page"]').getAttribute('href'), serve);
-    await press(openMenu(), 'Escape');
-    assert.equal(openMenu(), null);
-    assert.equal(document.activeElement, reports);
+    await closeWithEscape(reports);
 
     await act(async () => {
         configuration.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
