@@ -1,8 +1,7 @@
-import { ModulePages } from '@kampilo/ui/components/module-overview';
+import { ModulePages, ModulePanel } from '@kampilo/ui/components/module-overview';
 import { Head, Link } from '@inertiajs/react';
 import { ContextHelp, SectionHeading } from '@kampilo/ui';
 import { Button } from '@kampilo/ui/components/button';
-import { Card, CardContent } from '@kampilo/ui/components/card';
 
 type Project = { id: string; name: string };
 
@@ -26,9 +25,9 @@ export default function ProjectWorkspace({
     const title = selectedProject?.name ?? `Projecten voor ${app.name}`;
 
     return (
-        <div className="mx-auto grid w-full max-w-5xl gap-4 p-3 sm:p-5">
+        <div className="mx-auto grid w-full min-w-0 max-w-5xl grid-cols-1 gap-4 [overflow-wrap:anywhere] p-3 sm:p-5">
             <Head title={title} />
-            <header className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex flex-wrap items-start justify-between gap-4">
                 <SectionHeading eyebrow={organisation.name} title={title} />
                 <ContextHelp
                     compact
@@ -43,10 +42,10 @@ export default function ProjectWorkspace({
                         access: 'De projectkiezer toont projecten waarvoor je in deze app een onderdeel mag openen.',
                     }}
                 />
-            </header>
+            </div>
             {projects && (
-                <Card>
-                    <CardContent className="space-y-4">
+                <ModulePanel title="Kies een project">
+                    <div className="min-w-0 space-y-3 px-3 py-2">
                         {projects.items.length > 0 ? (
                             <ModulePages label="Projecten" items={projects.items} size={6} key={projects.next}>
                                 {(pageRows) => (
@@ -91,8 +90,8 @@ export default function ProjectWorkspace({
                                 </Link>
                             </Button>
                         )}
-                    </CardContent>
-                </Card>
+                    </div>
+                </ModulePanel>
             )}
         </div>
     );

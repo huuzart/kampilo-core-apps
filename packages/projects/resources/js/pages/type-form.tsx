@@ -1,7 +1,7 @@
 import { Link, useForm } from '@inertiajs/react';
 import { FieldError } from '@kampilo/ui';
 import { Button } from '@kampilo/ui/components/button';
-import { Card, CardContent } from '@kampilo/ui/components/card';
+import { ModulePanel } from '@kampilo/ui/components/module-overview';
 import { Input } from '@kampilo/ui/components/input';
 import {
     Apps,
@@ -30,8 +30,8 @@ function TypeForm({ organisation, type, appOptions, registeredApps }: Props) {
             title={type ? 'Projectsoort bewerken' : 'Projectsoort aanmaken'}
             help="De voorgestelde apps worden gekopieerd wanneer iemand een project van deze soort aanmaakt. Daarna beheert elk project zijn eigen keuze."
         >
-            <Card>
-                <CardContent>
+            <ModulePanel title="Soort en standaardapps">
+                <div className="min-w-0 p-3 sm:p-4">
                     <form
                         className="space-y-5"
                         onSubmit={(event) => {
@@ -77,8 +77,8 @@ function TypeForm({ organisation, type, appOptions, registeredApps }: Props) {
                             </Button>
                         </div>
                     </form>
-                </CardContent>
-            </Card>
+                </div>
+            </ModulePanel>
         </Screen>
     );
 }

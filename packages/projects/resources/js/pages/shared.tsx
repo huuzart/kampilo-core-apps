@@ -1,5 +1,7 @@
-import { Head } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { ContextHelp, FieldError, SectionHeading } from '@kampilo/ui';
+import { ModuleTasks } from '@kampilo/ui/components/module-overview';
+import { Archive, CalendarDays, FolderOpen, LayoutGrid, NotebookText, UsersRound } from 'lucide-react';
 import { Label } from '@kampilo/ui/components/label';
 import { useId, type ReactNode } from 'react';
 
@@ -62,11 +64,11 @@ export function Screen({
     children: ReactNode;
 }) {
     return (
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-3 sm:p-5">
+        <div className="mx-auto grid w-full min-w-0 max-w-5xl grid-cols-1 gap-3 p-3 sm:gap-4 sm:p-5 [overflow-wrap:anywhere] [html:has(&)]:[scrollbar-gutter:stable]">
             <Head title={title} />
-            <header className="flex flex-wrap items-start justify-between gap-4">
+            <div className={action ? "flex flex-wrap items-start justify-between gap-2" : "flex items-start justify-between gap-2"}>
                 <SectionHeading eyebrow={organisation.name} title={title} />
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
                     {action}
                     <ContextHelp
                         compact
@@ -81,11 +83,31 @@ export function Screen({
                         }}
                     />
                 </div>
-            </header>
+            </div>
             {children}
         </div>
     );
 }
+export function ProjectTasks({ base, view }: {
+    base: string; view: 'current' | 'archive' | 'types';
+}) {
+    return <ModuleTasks label="Kompas" tasks={[
+        { label: 'Projecten', icon: CalendarDays, active: view === 'current', select: () => router.visit(base) },
+        { label: 'Archief', icon: Archive, active: view === 'archive', select: () => router.visit(base + '?view=archive') },
+        { label: 'Soorten', icon: FolderOpen, active: view === 'types', select: () => router.visit(base + '/configuration/types') },
+    ]} />;
+}
+
+export function DetailTasks({ href, tab, team }: {
+    href: string; tab: 'overview' | 'apps' | 'team'; team: boolean;
+}) {
+    return <ModuleTasks label="Projectbeheer" tasks={[
+        { label: 'Overzicht', icon: NotebookText, active: tab === 'overview', select: () => router.visit(href) },
+        { label: 'Apps', icon: LayoutGrid, active: tab === 'apps', select: () => router.visit(href + '/apps') },
+        ...(team ? [{ label: 'Team', icon: UsersRound, active: tab === 'team', select: () => router.visit(href + '/team') }] : []),
+    ]} />;
+}
+
 export function Field({
     label,
     error,
@@ -130,9 +152,9 @@ export function Apps({
     error?: string;
 }) {
     return (
-        <fieldset className="min-w-0 space-y-3" disabled={disabled}>
+        <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2" disabled={disabled}>
             <legend className="mb-2 font-semibold">{legend}</legend>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-muted-foreground sm:col-span-2">
                 Je kunt deze apps alvast inplannen.
             </p>
             {Object.entries(options).map(([id, name]) => (

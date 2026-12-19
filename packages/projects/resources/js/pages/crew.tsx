@@ -1,4 +1,4 @@
-import { ModulePages, ModuleTotals } from "@kampilo/ui/components/module-overview";
+import { ModulePages, ModulePanel, ModuleTotals } from "@kampilo/ui/components/module-overview";
 import { UsersRound, UserRoundMinus, UserRoundCheck } from "lucide-react";
 import { Link, router } from "@inertiajs/react";
 import { Button } from "@kampilo/ui/components/button";
@@ -216,7 +216,7 @@ function CrewPage(props: Props) {
             participation: data.get("app") ? String(data.get("participation") || "all") : "all",
           });
         }}
-        className="flex flex-wrap items-end gap-3"
+        className="flex flex-wrap items-end gap-3 rounded-xl border border-border-strong bg-card p-3 [&_label]:min-w-0 [&_label]:max-w-full [&_select]:min-w-0 [&_button]:whitespace-normal"
       >
         <label className="grid gap-1 text-sm">
           Zoeken op naam
@@ -322,8 +322,9 @@ function CrewPage(props: Props) {
           )}
         </>
       )}
+      <ModulePanel title={archived ? "Gearchiveerde deelnemers" : "Deelnemers"}>
       {items.length === 0 ? (
-        <p>
+        <p className="p-3">
           {archived
             ? "Er zijn geen gearchiveerde deelnemers die aan deze selectie voldoen."
             : "Er zijn geen deelnemers die aan deze selectie voldoen."}
@@ -331,11 +332,11 @@ function CrewPage(props: Props) {
       ) : (
         <ModulePages label="Crew op deze pagina" items={items} size={6} key={JSON.stringify([filters, path, props.next])}>
             {(pageRows) => (
-                <ul className="divide-y rounded-lg border">
+                <ul className="divide-y">
                   {pageRows.map((person) => (
                     <li
                       key={person.id}
-                      className="grid gap-3 p-3 sm:flex sm:items-center sm:justify-between"
+                      className="grid min-w-0 grid-cols-1 gap-3 p-3 sm:flex sm:items-center sm:justify-between"
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         {app?.change && !archived && (
@@ -425,6 +426,7 @@ function CrewPage(props: Props) {
           </Button>
         </div>
       )}
+      </ModulePanel>
       {dialog !== "closed" && props.canLookup && <AddPeople key={path} props={props} open={dialog === "open"}
         restoreFocus={() => addTrigger.current?.focus()}
         pause={() => {

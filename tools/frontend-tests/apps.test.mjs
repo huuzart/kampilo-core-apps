@@ -95,8 +95,8 @@ test('Proviand keeps the count order and colour for each dish across menu layout
         ingredients: [], equipment: [], preparation: 'Test',
     });
     const dishes = Object.freeze([
-        make('Vast', null, 0), make('Paars', 'needs'), make('Groen B', 'vegi'),
-        make('Blauw', null), make('Amber', 'ordinary'), make('Groen A', 'vegi'),
+        make('Vast', null, 0), make('Klei', 'needs'), make('Groen B', 'vegi'),
+        make('Totaal', null), make('Amber', 'ordinary'), make('Groen A', 'vegi'),
     ]);
     const moment = { time: 'lunch', total: 14, groups: { needs: null, vegi: 4, ordinary: 10 }, dishes, advice: [] };
     const screen = (view, print, archive = false) => {
@@ -107,7 +107,7 @@ test('Proviand keeps the count order and colour for each dish across menu layout
         }));
         return new JSDOM(html).window.document;
     };
-    const names = ['Amber', 'Groen B', 'Groen A', 'Paars', 'Blauw', 'Vast'];
+    const names = ['Amber', 'Groen B', 'Groen A', 'Klei', 'Totaal', 'Vast'];
     for (const [view, print] of [['full', false], ['today', false], ['full', true]]) {
         const root = screen(view, print);
         const counts = root.querySelectorAll('[aria-label^="Eetgroepen"]');
@@ -118,7 +118,7 @@ test('Proviand keeps the count order and colour for each dish across menu layout
             assert.deepEqual(cards.map((el) => el.querySelector('strong').textContent), names);
             for (const [i, column] of [0, 1, 1, 2, 3].entries()) {
                 const palette = [...columns[column].classList].filter((c) => /^(dark:)?bg-/.test(c));
-                assert.equal(palette.length, 2);
+                assert.equal(palette.length, 1);
                 for (const colour of palette) assert.ok(cards[i].classList.contains(colour), names[i] + ' ' + colour);
             }
             assert.deepEqual(cards.map((el) => el.textContent), names);
@@ -126,10 +126,10 @@ test('Proviand keeps the count order and colour for each dish across menu layout
                 assert.match(cards[1].querySelector('button').getAttribute('aria-label'), /Groen B.*Vegi/);
                 assert.match(cards[5].querySelector('button').getAttribute('aria-label'), /Vaste porties/);
             }
-            assert.ok(!cards[5].classList.contains('bg-sky-100'));
+            assert.ok(!cards[5].classList.contains('bg-muted'));
         }
     }
-    const colours = ['amber', 'emerald', 'violet', 'sky'];
+    const colours = ['ochre-subtle', 'accent', 'terracotta-subtle', 'muted'];
     const assertCounts = (root, legend) => {
         const row = root.querySelector('[aria-label^="Eetgroepen"]');
         assert.ok(row);
@@ -137,8 +137,8 @@ test('Proviand keeps the count order and colour for each dish across menu layout
         assert.deepEqual(cells.map((cell) => cell.querySelector('strong').textContent), ['10', '4', '—', '14']);
         const labels = legend ? [...legend.children] : cells;
         for (const [i, colour] of colours.entries()) {
-            assert.ok(labels[i].classList.contains('bg-' + colour + '-100'));
-            assert.ok(labels[i].classList.contains('dark:bg-' + colour + '-950'));
+            assert.ok(labels[i].classList.contains('bg-' + colour));
+            assert.ok(labels[i].classList.contains('print:text-black!'));
         }
     };
     const day = new JSDOM(renderToStaticMarkup(React.createElement(Day, {
@@ -171,7 +171,7 @@ test('Proviand keeps the count order and colour for each dish across menu layout
         assertCounts(sheet);
         const headers = [...sheet.querySelectorAll('article header')];
         for (const [i, column] of [0, 1, 1, 2, 3].entries()) {
-            assert.ok(headers[i].classList.contains('bg-' + colours[column] + '-100'));
+            assert.ok(headers[i].classList.contains('bg-' + colours[column]));
         }
         assert.match(headers[5].textContent, /0 porties.*Vaste porties.*v1/);
         assert.deepEqual([...sheet.querySelectorAll('article h3')].map((h) => h.textContent), names);
@@ -494,4 +494,48 @@ test('Moduleoverzicht en keuken houden grote groepen compact en tellen de volled
     } })));
     assert.match(container.querySelector('dl').textContent, /VegiOnbekend/);
     assert.ok(container.querySelector('[aria-label="Speciale porties · onbekend"]'));
+});
+
+test('Kompas keeps page scope, management actions and the selected project separate', () => {
+    const shared = load('projects/shared');
+    const plain = ({ children }) => React.createElement('div', {}, children);
+    const dependencies = {
+        './shared': { ...shared, Screen: plain, Apps: () => null },
+        '@kampilo/ui': { StatusPill: plain, FieldError: () => null },
+        '@kampilo/ui/components/dialog': {
+            Dialog: plain, DialogTrigger: plain, DialogContent: () => null,
+            DialogTitle: plain, DialogDescription: plain, DialogClose: plain,
+        },
+        '@inertiajs/react': {
+            ...views['@inertiajs/react'], useForm: (data) => ({ data, errors: {} }),
+        },
+    };
+    const project = {
+        public_id: 'p1', type_id: 'type1', type_name: 'Kamp', name: 'Boskamp', location: 'Chiny',
+        starts_on: '2027-07-12', ends_on: '2027-07-19', status: 'active', app_ids: [], version: 1,
+    };
+    const props = { organisation: { id: 'group' }, permissions: { manage: false, manage_types: false } };
+    const renderPage = (page, data) => renderToStaticMarkup(React.createElement(
+        load('projects/' + page, dependencies).default, { ...props, ...data },
+    ));
+    const list = renderPage('index', { items: [project], page: 2, view: 'current', has_more: true });
+    assert.match(list, /Projecten · op deze pagina/);
+    assert.match(list, /Actief · 1/);
+    assert.match(list, /Gepland · 0/);
+    assert.match(list, /projects\?view=current&amp;page=3/);
+    assert.match(list, /projects\?view=current&amp;page=1/);
+    assert.doesNotMatch(list, /Project aanmaken/);
+    const archive = renderPage('index', {
+        items: [{ ...project, status: 'finished', archived: true }], page: 1, view: 'archive', has_more: false,
+    });
+    assert.match(archive, /Afgerond · 1/);
+    const details = renderPage('show', { project, tab: 'overview' });
+    assert.doesNotMatch(details, /Project bewerken|Team|Project archiveren/);
+    const manage = { permissions: { manage: true } };
+    const editable = renderPage('show', { ...manage, project, tab: 'overview' });
+    assert.match(editable, /Team/);
+    assert.match(editable, /projects\/p1\/edit/);
+    const locked = renderPage('show', { ...manage, project: { ...project, archived: true }, tab: 'overview' });
+    assert.doesNotMatch(locked, /Project bewerken|Project archiveren/);
+    assert.match(locked, /Project heractiveren/);
 });

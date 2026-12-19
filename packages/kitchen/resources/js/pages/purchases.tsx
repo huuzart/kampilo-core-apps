@@ -308,12 +308,12 @@ function PurchaseTable({
                                         </span>
                                     )}
                                     {menu && row.needed === null && (
-                                        <p className="mt-1 max-w-56 text-xs font-medium text-amber-900 dark:text-amber-200">
+                                        <p className="mt-1 max-w-56 text-xs font-medium text-warning-text">
                                             Hoeveelheid onbekend. Controleer de porties via ‘In de keuken’.
                                         </p>
                                     )}
                                     {shortage !== null && shortage > 0 && (
-                                        <div className="mt-1 grid max-w-56 min-w-36 gap-1 rounded bg-amber-100 px-2 py-1 text-xs font-normal text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+                                        <div className="mt-1 grid max-w-56 min-w-36 gap-1 rounded bg-ochre-subtle px-2 py-1 text-xs font-normal text-warning-text">
                                             <strong>{quantity(shortage, row.unit)} tekort na aankoop</strong>
                                         </div>
                                     )}

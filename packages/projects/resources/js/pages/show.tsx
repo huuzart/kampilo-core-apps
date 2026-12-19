@@ -1,9 +1,11 @@
 import { Link, useForm } from '@inertiajs/react';
 import { FieldError, StatusPill } from '@kampilo/ui';
 import { Button } from '@kampilo/ui/components/button';
-import { Card, CardContent } from '@kampilo/ui/components/card';
+import { ModulePages, ModulePanel } from '@kampilo/ui/components/module-overview';
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@kampilo/ui/components/dialog';
 import {
     Apps,
+    DetailTasks,
     pathFor,
     projectDate,
     projectLayout,
@@ -55,25 +57,19 @@ function ProjectDetailPage({
             help={
                 tab === 'apps'
                     ? 'Vink aan welke apps voor dit project gepland zijn en sla je keuze op.'
-                    : 'Bekijk de gegevens van dit project. Kies Projectbeheer en dan Apps om de geplande apps te bekijken.'
-            }
-            action={
-                canEdit && (
-                    <Button asChild>
-                        <Link href={`${href}/edit`}>Project bewerken</Link>
-                    </Button>
-                )
+                    : 'Bekijk de gegevens van dit project. Kies Apps voor de geplande apps.'
             }
         >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <StatusPill>
-                    {project.archived
-                        ? 'Gearchiveerd'
-                        : statuses[project.status]}
+            <DetailTasks href={href} tab={tab} team={permissions.manage} />
+            <ModulePanel title={tab === 'apps' ? 'Geplande apps' : 'Projectgegevens'} actions={<>
+                <StatusPill tone={project.archived ? 'neutral' : project.status === 'active' ? 'success' : 'warning'}>
+                    {project.archived ? 'Gearchiveerd' : statuses[project.status]}
                 </StatusPill>
-            </div>
-            <Card>
-                <CardContent>
+                {canEdit && tab === 'overview' && (
+                    <Button asChild><Link href={href + '/edit'}>Project bewerken</Link></Button>
+                )}
+            </>}>
+                <div className="min-w-0 p-3 sm:p-4">
                     {tab === 'apps' ? (
                         <form
                             className="space-y-4"
@@ -117,44 +113,41 @@ function ProjectDetailPage({
                                     </div>
                                 ))}
                             </dl>
-                            {project.notes && (
-                                <section>
-                                    <h2 className="font-semibold">
-                                        Projectnotities
-                                    </h2>
-                                    <p className="mt-1 break-words whitespace-pre-wrap">
-                                        {project.notes}
-                                    </p>
-                                </section>
-                            )}
                         </div>
                     )}
-                </CardContent>
-            </Card>
-            {projectPanels.map((panel) => (
-                <Card key={panel.href}>
-                    <CardContent className="space-y-3">
-                        <h2 className="font-semibold">{panel.title}</h2>
-                        {panel.items.length > 0 ? (
-                            <ul className="space-y-1">
-                                {panel.items.map((name, index) => (
-                                    <li key={index}>{name}</li>
-                                ))}
-                            </ul>
-                        ) : (
-                            <p className="text-sm text-muted-foreground">
-                                Geen kinderen met een bevestigde eetwens of
-                                voedingsnood.
-                            </p>
-                        )}
-                        <Button variant="outline" asChild>
-                            <Link href={panel.href}>
-                                Open Eters & voedingsnoden
-                            </Link>
-                        </Button>
-                    </CardContent>
-                </Card>
-            ))}
+                </div>
+                {tab === 'overview' && (project.notes || projectPanels.length > 0) && (
+                    <div className="flex flex-wrap gap-2 p-3">
+                        {project.notes && <Dialog>
+                            <DialogTrigger asChild><Button variant="outline">Projectnotities</Button></DialogTrigger>
+                            <DialogContent className="max-h-[85dvh] grid-cols-1 overflow-y-auto [overflow-wrap:anywhere]">
+                                <DialogTitle>Projectnotities</DialogTitle>
+                                <DialogDescription>{project.name}</DialogDescription>
+                                <p className="whitespace-pre-wrap">{project.notes}</p>
+                            </DialogContent>
+                        </Dialog>}
+                        {projectPanels.map((panel) => <Dialog key={panel.href}>
+                            <DialogTrigger asChild>
+                                <Button variant="outline" className="h-auto min-h-11 whitespace-normal">
+                                    {panel.title} · {panel.items.length}
+                                </Button>
+                            </DialogTrigger>
+                            <DialogContent className="max-h-[85dvh] grid-cols-1 overflow-y-auto [overflow-wrap:anywhere]">
+                                <DialogTitle className="pr-6">{panel.title}</DialogTitle>
+                                <DialogDescription>{project.name}</DialogDescription>
+                                {panel.items.length ? (
+                                    <ModulePages items={panel.items} label={panel.title}>
+                                        {(rows) => <ul className="divide-y">{rows.map((name, i) => <li className="py-2" key={i}>{name}</li>)}</ul>}
+                                    </ModulePages>
+                                ) : <p>Geen kinderen met een bevestigde eetwens of voedingsnood.</p>}
+                                <Button asChild className="h-auto min-h-11 whitespace-normal">
+                                    <Link href={panel.href}>Open Eters & voedingsnoden</Link>
+                                </Button>
+                            </DialogContent>
+                        </Dialog>)}
+                    </div>
+                )}
+            </ModulePanel>
             {tab === 'overview' && permissions.manage && (
                 <form
                     onSubmit={(event) => {

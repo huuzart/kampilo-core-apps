@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { ModulePages, ModuleTasks, ModuleTotals } from '@kampilo/ui/components/module-overview';
+import { ModulePages, ModulePanel, ModuleTasks, ModuleTotals } from '@kampilo/ui/components/module-overview';
 import { ChefHat, ClipboardList, CookingPot, HandPlatter, ListFilter, RefreshCw, Users } from 'lucide-react';
 import { Button } from '@kampilo/ui/components/button';
 import {
@@ -113,7 +113,7 @@ type Props = {
 const fixedColumn = {
     key: 'fixed',
     label: 'Vaste porties',
-    tone: 'bg-muted text-foreground print:bg-gray-100! print:text-black!',
+    tone: 'bg-card text-foreground print:bg-gray-100! print:text-black!',
 } as const;
 const dishColumns = [...countColumns, fixedColumn];
 
@@ -1414,18 +1414,6 @@ type WorkspaceProps = Pick<ServiceProps, 'organisation' | 'project' | 'date' | '
     { mode: ServiceProps['mode']; planning?: never }
 );
 
-function MealPanel({ title, actions, children }: { title: string; actions: ReactNode; children: ReactNode }) {
-    return (
-        <section aria-label={title} className="min-w-0 rounded-xl border bg-card">
-            <header className="flex min-h-16 flex-wrap items-center justify-between gap-2 rounded-t-xl border-b bg-muted/50 px-3 py-2">
-                <h3 className="text-base font-semibold">{title}</h3>
-                <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>
-            </header>
-            <div className="grid min-w-0 grid-cols-1 divide-y [&>nav]:px-3 [&>nav]:py-1">{children}</div>
-        </section>
-    );
-}
-
 function MealRow({ children, controls }: { children: ReactNode; controls: ReactNode }) {
     return (
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 p-3">
@@ -1763,7 +1751,7 @@ function MealWorkspace({ organisation, project, date, time, times, mode: initial
                                     onClick={() => changeMode('serve')}>Nog in te delen · Bekijk alle aandachtspunten</button>
                             )}
                             {changed && <p role="alert" className="text-destructive">Er zijn fiches gewijzigd. Controleer die eerst bij Eters.</p>}
-                            <MealPanel title={planning ? 'Gerechten plannen' : 'Gerechten bereiden'} actions={planning ? <>
+                            <ModulePanel level={3} title={planning ? 'Gerechten plannen' : 'Gerechten bereiden'} actions={planning ? <>
                                 {planning.today && <Button asChild variant="outline"><Link href={base + '/menu?view=today'}>Vandaag</Link></Button>}
                                 <Button variant="outline" aria-haspopup="dialog" onClick={() => setView('groups')}>Eetgroepen</Button>
                                 {planning.add && <Button aria-haspopup="dialog" onClick={planning.add}>+ Gerecht</Button>}
@@ -1808,10 +1796,10 @@ function MealWorkspace({ organisation, project, date, time, times, mode: initial
                                         </Dialog>}
                                     </MealRow>;
                                 })}</>}</ModulePages>
-                            </MealPanel>
+                            </ModulePanel>
                         </> : meal.people && <>
                             {!dishes.length && <p>Er staan nog geen gerechten op het menu. <button className="underline" onClick={() => changeMode('plan')}>Naar Plannen</button></p>}
-                            <MealPanel title={active ? 'Borden uitdelen' : 'Borden verdelen'} actions={<>
+                            <ModulePanel level={3} title={active ? 'Borden uitdelen' : 'Borden verdelen'} actions={<>
                                 {active && <Button variant="outline" aria-haspopup="dialog" onClick={() => setView('print')}>
                                     {meal.canSave ? 'Afdrukken of aanpassen' : 'Afdrukken'}
                                 </Button>}
@@ -1949,7 +1937,7 @@ function MealWorkspace({ organisation, project, date, time, times, mode: initial
                                 {dishes.filter((d) => !mains.includes(d)).map((dish) => (
                                     <MealRow key={dish.id} controls={<RecipeDetails dish={dish} />}>{dish.name}</MealRow>
                                 ))}
-                            </MealPanel>
+                            </ModulePanel>
                             {active && view === 'print' && <Dialog open onOpenChange={(open) => { if (!open) setView(null); }}>
                                 <DialogContent className="max-h-[85dvh] overflow-y-auto print:hidden">
                                     <DialogTitle>{meal.canSave ? 'Afdrukken of verdeling aanpassen' : 'Afdrukken'}</DialogTitle>

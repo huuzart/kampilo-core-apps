@@ -1,9 +1,8 @@
-import { ModuleList, ModulePages } from '@kampilo/ui/components/module-overview';
+import { ModuleList, ModulePages, ModulePanel } from '@kampilo/ui/components/module-overview';
 import { UsersRound as ListIcon, KeyRound as AttentionIcon, UserCheck as ReadyIcon } from 'lucide-react';
 import { Link, useForm } from '@inertiajs/react';
 import { FieldError, StatusPill } from '@kampilo/ui';
 import { Button } from '@kampilo/ui/components/button';
-import { Card, CardContent } from '@kampilo/ui/components/card';
 import { Field, projectLayout, Screen, type ScreenProps } from './shared';
 
 type Kind = 'user' | 'group';
@@ -173,9 +172,8 @@ export default function AppProjectRoles({
                 </Button>
             )}
             {configuration === null ? (
-                <Card>
-                    <CardContent className="space-y-3">
-                        <h2 className="font-semibold">Kies een project</h2>
+                <ModulePanel title="Kies een project">
+                    <div className="min-w-0 space-y-3 p-3">
                         {projects?.items.length ? (
                             <ModulePages label="Projecten" items={projects.items} size={6} key={projects.next}>
                                 {(pageRows) => (
@@ -206,8 +204,8 @@ export default function AppProjectRoles({
                                 </Link>
                             </Button>
                         )}
-                    </CardContent>
-                </Card>
+                    </div>
+                </ModulePanel>
             ) : (
                 <>
                     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -218,8 +216,8 @@ export default function AppProjectRoles({
                             <Link href={base}>Ander project</Link>
                         </Button>
                     </div>
-                    <Card>
-                        <CardContent className="space-y-4">
+                    <ModulePanel title="Rol toewijzen">
+                        <div className="min-w-0 space-y-4 p-3">
                             <nav
                                 aria-label="Kies gebruiker of groep"
                                 className="flex flex-wrap gap-2"
@@ -320,11 +318,10 @@ export default function AppProjectRoles({
                                     verification={projectRoleMfa}
                                 />
                             )}
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardContent className="space-y-4">
-                            <h2 className="font-semibold">Toekenningen</h2>
+                        </div>
+                    </ModulePanel>
+                    <ModulePanel title="Toekenningen">
+                        <div className="min-w-0 space-y-4 p-3">
                             {configuration.assignments.length ? (
                                 <ModuleList key={JSON.stringify([configuration.project.id, configuration.next, kind])} items={configuration.assignments}
                                     label="Projectrollen · op deze pagina"
@@ -388,8 +385,8 @@ export default function AppProjectRoles({
                                     </Link>
                                 </Button>
                             )}
-                        </CardContent>
-                    </Card>
+                        </div>
+                    </ModulePanel>
                 </>
             )}
         </Screen>

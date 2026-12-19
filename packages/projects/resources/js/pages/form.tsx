@@ -3,7 +3,7 @@ import { crewRequest } from './crew-request';
 import { Link, useForm } from '@inertiajs/react';
 import { FieldError, MultilineField } from '@kampilo/ui';
 import { Button } from '@kampilo/ui/components/button';
-import { Card, CardContent } from '@kampilo/ui/components/card';
+import { ModulePanel } from '@kampilo/ui/components/module-overview';
 import { Input } from '@kampilo/ui/components/input';
 import {
     Field,
@@ -89,8 +89,8 @@ function ProjectForm({
             title={project ? 'Project bewerken' : 'Project aanmaken'}
             help="Kies een projectsoort en vul de periode in. Start en einde mogen op dezelfde dag vallen. Bij aanmaak worden de standaardapps van de soort overgenomen."
         >
-            <Card>
-                <CardContent>
+            <ModulePanel title="Projectgegevens">
+                <div className="min-w-0 p-3 sm:p-4">
                     {types.length === 0 ? (
                         <div className="space-y-4">
                             <p>
@@ -141,7 +141,7 @@ function ProjectForm({
                                     />
                                 )}
                             </Field>
-                            <div className="grid gap-4 sm:grid-cols-2">
+                            <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
                                 <Field
                                     label="Projectsoort (verplicht)"
                                     error={form.errors.type_id}
@@ -248,7 +248,7 @@ function ProjectForm({
                                     )}
                                 </Field>
                                 {project && blocked && (
-                                    <div className="space-y-2 rounded-md border p-3" role="status">
+                                    <div className="space-y-2 rounded-md border p-3 sm:col-span-2 [&_button]:h-auto [&_button]:min-h-11 [&_button]:whitespace-normal" role="status">
                                         {!current ? 'Deelnameperiodes controleren…' : (
                                             <>
                                                 <p>{current.failed
@@ -325,8 +325,8 @@ function ProjectForm({
                             </div>
                         </form>
                     )}
-                </CardContent>
-            </Card>
+                </div>
+            </ModulePanel>
         </Screen>
     );
 }

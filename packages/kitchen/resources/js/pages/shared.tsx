@@ -113,28 +113,28 @@ export const countColumns = [
         label: 'Vlees',
         short: 'Vlees',
         hint: 'Gewone maaltijd zonder vegi-keuze, allergie of intolerantie.',
-        tone: 'bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-100 print:bg-amber-100! print:text-black!',
+        tone: 'bg-ochre-subtle text-warning-text print:bg-amber-100! print:text-black!',
     },
     {
         key: 'vegi',
         label: 'Vegi',
         short: 'Vegi',
         hint: 'Vegetarisch of veganistisch, zonder allergie of intolerantie.',
-        tone: 'bg-emerald-100 text-emerald-950 dark:bg-emerald-950 dark:text-emerald-100 print:bg-emerald-100! print:text-black!',
+        tone: 'bg-accent text-success-text print:bg-lime-100! print:text-black!',
     },
     {
         key: 'needs',
         label: 'Intolerantie',
         short: 'Intol.',
         hint: 'Eters met een allergie of intolerantie, ook als zij vegi eten.',
-        tone: 'bg-violet-100 text-violet-950 dark:bg-violet-950 dark:text-violet-100 print:bg-violet-100! print:text-black!',
+        tone: 'bg-terracotta-subtle text-foreground print:bg-orange-100! print:text-black!',
     },
     {
         key: 'total',
         label: 'Totaal',
         short: 'Totaal',
         hint: 'Alle aanwezige eters, ook met een nog onbekende keuze.',
-        tone: 'bg-sky-100 text-sky-950 dark:bg-sky-950 dark:text-sky-100 print:bg-sky-100! print:text-black!',
+        tone: 'bg-muted text-foreground print:bg-stone-100! print:text-black!',
     },
 ] as const;
 
@@ -169,7 +169,7 @@ export function MealCounts({
                 const classes = inTable
                     ? 'grid min-h-11 min-w-0 place-items-center -outline-offset-2 md:min-h-10 ' +
                       (key === 'total'
-                          ? 'bg-sky-50 text-sky-950 hover:bg-sky-100 dark:bg-sky-950/60 dark:text-sky-100 dark:hover:bg-sky-900'
+                          ? 'bg-muted text-foreground hover:bg-primary-subtle'
                           : 'hover:bg-foreground/10')
                     : 'grid min-w-0 justify-items-center gap-0.5 rounded px-0.5 leading-tight ' +
                       (large ? 'py-2 text-xs sm:text-sm ' : 'py-1 text-[0.625rem] ') +
