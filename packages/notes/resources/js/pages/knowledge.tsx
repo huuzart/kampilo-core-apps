@@ -12,7 +12,7 @@ type Article = { title: string; article: RichTextValue; labels?: string; owner?:
 type Page = Item & Article & { version: number; author: number; published?: string; position: number;
     history?: { id: string; actor: number; version: number; title: string; created_at: string }[];
     inherited?: Rules[]; rules?: Rules[] };
-type State = { items: Item[]; page: Page | null; hits: {id:string; title:string; snippet:string; date:string}[];
+type State = { items: Item[]; page: Page | null; hits: {id:string; revision:string|null; title:string; snippet:string; date:string}[];
     actor: {level:number; options:Record<string,string>; create:boolean; publish:boolean; archive:boolean} };
 type Payload = Record<string, unknown>;
 type Preview = { count:number; before:Rules[]; after:Rules[]; action:string; position:number; parent:string|null };
@@ -99,7 +99,7 @@ function Workspace({organisation}:{organisation:Organisation}) {
                 let cursor:Item|undefined=p;
                 while(cursor){ancestors.push(cursor.id);const parentId:string|null=cursor.parent;cursor=data.items.find(i=>i.id===parentId);}
                 setOpen(old=>Array.from(new Set([...old,...ancestors])));
-                if(!revision) void request(endpoint,{action:'seen',id}).catch(()=>{});
+                if(!revision || revision===p.published) void request(endpoint,{action:'seen',id}).catch(()=>{});
             }
             window.history.replaceState(window.history.state,'',home+(id?'/'+id:''));
         } catch(e){if(key===sequence.current)fail(e);}
@@ -131,6 +131,11 @@ function Workspace({organisation}:{organisation:Organisation}) {
             const result=await request(endpoint,data);
             if(result.preview){setCheck({data:{...data,confirm:result.confirm},preview:result.preview});return;}
             if(action==='create')setSource('');
+            if(action==='star' && page) {
+                setState(old=>old && old.page?{...old,page:{...old.page,star:!!extra.star},
+                    items:old.items.map(i=>i.id===page.id?{...i,star:!!extra.star}:i)}:old);
+                return;
+            }
             await load(result.id,'','',action==='archive'?'Archief':'Kennisbank');
         } catch(e){fail(e);} finally{setBusy(false);}
     }
@@ -199,7 +204,7 @@ function Workspace({organisation}:{organisation:Organisation}) {
                 {!editor && !page && <>
                     <h2 className="text-xl font-semibold">{mode==='Start'?'Kennisbank':mode}</h2>
                     {mode==='Zoeken'?<>{!state.hits.length && <p>Geen gepubliceerde pagina’s gevonden.</p>}
-                        {state.hits.map(h=><button key={h.id} className="block w-full border-b py-3 text-left" onClick={()=>select(h.id)}>
+                        {state.hits.map(h=><button key={h.id} className="block w-full border-b py-3 text-left" onClick={()=>{if(!busy)void load(h.id,'',h.revision??'');}}>
                             <strong>{h.title}</strong><p>{h.snippet}</p><small>{path(h.id).map(x=>x.title).join(' / ')} · {recordDate(h.date)}</small></button>)}</>:
                         <>{!list.length && <p>Hier staan nog geen pagina’s.</p>}{list.map(i=><button key={i.id} className="flex w-full items-center justify-between gap-3 border-b py-3 text-left" onClick={()=>select(i.id)}>
                             <span>{i.icon} {i.title} {i.draft?'· concept':''}</span><small>{recordDate(i.date)}</small></button>)}</>}
@@ -209,7 +214,7 @@ function Workspace({organisation}:{organisation:Organisation}) {
                     <div className="flex flex-wrap gap-2 text-sm">{path(page.id).map(i=><button key={i.id} className="underline" onClick={()=>select(i.id)}>{i.title} /</button>)}</div>
                     <div className="flex flex-wrap gap-2">
                         <button className={button} aria-pressed={page.star} onClick={()=>void write('star',{star:!page.star})}><Star size={16} fill={page.star?'currentColor':'none'}/> Favoriet</button>
-                        {historic?<><button className={button} onClick={()=>select(page.id)}>Terug naar huidige versie</button>
+                        {historic?<><button className={button} onClick={()=>select(page.id)}>{page.draft?'Werkconcept openen':'Terug naar huidige versie'}</button>
                             {!page.archived && <button className={primary} onClick={()=>void write('revert',{revision:historic})}>Als nieuw concept herstellen</button>}</>:
                         !page.archived && page.level>=2 && <>
                             <button className={button} onClick={()=>edit(false)}>Bewerken</button>
@@ -217,7 +222,7 @@ function Workspace({organisation}:{organisation:Organisation}) {
                             {page.draft && actor.publish && <button className={primary} disabled={busy} onClick={()=>{if(window.confirm('Dit concept publiceren voor alle toegelaten lezers?'))void write('publish');}}>Publiceren</button>}
                         </>}
                     </div>
-                    <p className="text-sm text-muted-foreground">{page.archived?'Archief':historic?'Eerdere versie':page.draft?'Concept':'Gepubliceerd'} · {recordDate(page.date)} · Auteur #{page.author}</p>
+                    <p className="text-sm text-muted-foreground">{page.archived?'Archief':historic?(historic===page.published?'Gepubliceerd':'Eerdere versie'):page.draft?'Concept':'Gepubliceerd'} · {recordDate(page.date)} · Auteur #{page.author}</p>
                 </>}
                 {editor && !preview && <fieldset className="grid gap-3" disabled={busy}>
                     <h2 className="text-xl font-semibold">{creating?'Nieuwe pagina':'Concept bewerken'}</h2>

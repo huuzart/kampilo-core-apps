@@ -91,4 +91,78 @@ final class KnowledgeTest extends TestCase
         $this->assertDatabaseCount('notes_revisions', 3);
         $this->assertSame('Eerste', $this->book->read($this->notesContext(), ['id' => $this->id])['page']['title']);
     }
+
+    public function test_search_opens_published_revision_even_when_an_editor_has_a_draft(): void
+    {
+        $this->change('create', 0, $this->document('Gepubliceerde werkwijze'));
+        $this->change('publish', 1);
+        $this->change('save', 2, $this->document('Onvoltooid concept'));
+        $ctx = $this->notesContext();
+        $result = $this->book->read($ctx, ['q' => 'Gepubliceerde']);
+        $hit = $result['hits'][0];
+        $this->assertNotNull($hit['revision']);
+        $opened = $this->book->read($ctx, ['id' => $hit['id'], 'revision' => $hit['revision']]);
+        $this->assertSame('Gepubliceerde werkwijze', $opened['page']['title']);
+        $this->assertSame($opened['page']['published'], $hit['revision']);
+        $this->assertSame([], $this->book->read($ctx, ['q' => 'Onvoltooid'])['hits']);
+    }
+
+    private function confirmChange(string $action, int $version, array $extra = []): array
+    {
+        $preview = $this->change($action, $version, $extra);
+        $this->change($action, $version, $extra + ['confirm' => $preview['confirm']]);
+
+        return $preview['preview'];
+    }
+
+    public function test_parent_access_change_invalidates_child_publish_and_move_keeps_restrictions(): void
+    {
+        $root = $this->id;
+        $this->change('create', 0, $this->document('Keuken'));
+        $this->change('publish', 1);
+        $this->id = $child = (string) Str::uuid();
+        $this->change('create', 0, ['parent' => $root] + $this->document('Oven'));
+        $this->id = $root;
+        $group = DB::table('organisation_roles')->join('membership_roles', 'membership_roles.role_id', 'organisation_roles.id')
+            ->join('memberships', 'memberships.id', 'membership_roles.membership_id')
+            ->where('memberships.user_id', $this->admin->id)->where('memberships.organisation_id', $this->a->id)
+            ->value('organisation_roles.public_id');
+        $this->assertSame(2, $this->confirmChange('access', 2, ['rules' => [$group => 3]])['count']);
+        $this->actingAs($this->admin)->withHeader('If-Match', '"1"')->postJson($this->notesWeb().'/pages',
+            ['action' => 'publish', 'id' => $child])->assertStatus(412);
+        $this->id = $child;
+        $this->change('publish', 2);
+        $this->confirmChange('move', 3, ['parent' => null]);
+        $this->assertSame([], $this->book->read($this->notesContext($this->reader), [])['items']);
+        $this->assertSame('Oven', $this->book->read($this->notesContext(), ['id' => $child])['page']['title']);
+    }
+
+    public function test_archiving_and_restoring_a_branch_preserves_independent_archives(): void
+    {
+        $root = $this->id;
+        $this->change('create', 0, $this->document('Kamp'));
+        $this->change('publish', 1);
+        $this->id = $child = (string) Str::uuid();
+        $this->change('create', 0, ['parent' => $root] + $this->document('Vorige editie'));
+        $this->confirmChange('archive', 1);
+        $this->id = $root;
+        $this->assertSame(1, $this->confirmChange('archive', 2)['count']);
+        $this->assertSame(1, $this->confirmChange('restore', 3)['count']);
+        $this->assertTrue($this->book->read($this->notesContext(), ['id' => $child])['page']['archived']);
+        $this->assertFalse($this->book->read($this->notesContext(), ['id' => $root])['page']['archived']);
+    }
+
+    public function test_converting_an_internal_note_requires_explicit_field_read_permission(): void
+    {
+        $source = $this->notesFixtureRecord(note: 'Privétekst');
+        $this->notesJoin($this->reader, $this->a, ['notes.records.create', 'notes.records.pages.edit']);
+        $this->actingAs($this->reader)->postJson($this->notesWeb().'/pages', [
+            'id' => $this->id, 'action' => 'create', 'source' => $source, 'sourceVersion' => 1,
+        ])->assertForbidden();
+        $this->assertDatabaseCount('notes_pages', 0);
+        $this->change('create', 0, ['source' => $source, 'sourceVersion' => 1]);
+        $this->assertDatabaseHas('notes_revisions', ['plaintext' => 'Privétekst']);
+        $this->assertDatabaseHas('notes_records', ['internal_note' => 'Privétekst']);
+        $this->assertSame([], $this->book->read($this->notesContext(), ['q' => 'Privétekst'])['hits']);
+    }
 }

@@ -554,3 +554,59 @@ test("Memo puts metadata behind a dialog and protects archived and restricted no
     await view.dispose();
   }
 });
+
+test("Memo knowledge edits the actual article, keeps unsaved content on conflict and clears revoked pages", async () => {
+  const Knowledge = loadSource(path.join(root, "packages/notes/resources/js/pages/knowledge.tsx")).default;
+  const previous = globalThis.fetch;
+  const locationDescriptor = Object.getOwnPropertyDescriptor(globalThis, "location");
+  const url = "/organisations/org-a/notes/knowledge/page-a";
+  dom.window.history.replaceState(null, "", url);
+  Object.defineProperty(globalThis, "location", {value: dom.window.location, configurable: true});
+  const requests = [];
+  const page = {
+    id: "page-a", title: "Afwas", parent: null, level: 2, version: 3, live: true,
+    article: plainTextToRichText("De vaatwasser"), author: 1, date: record.updated_at,
+  };
+  let status = 412;
+  globalThis.fetch = async (target, options) => {
+    if (options.method === "GET") {
+      assert.equal(target, "/organisations/org-a/notes/pages?id=page-a");
+      return Response.json({page, items:[page], actor:{level:2, create:true, publish:false, options:{}}, hits:[]});
+    }
+    const data = JSON.parse(options.body);
+    if (data.action === "seen") return Response.json({});
+    requests.push({target, data, headers:options.headers});
+    return Response.json({}, {status});
+  };
+  const view = await mount(Knowledge, {organisation});
+  async function click(label) {
+    const button = [...view.container.querySelectorAll("button")].find(b => b.textContent.trim() === label);
+    assert.ok(button, label);
+    await React.act(async () => button.click());
+  }
+  try {
+    assert.match(view.container.textContent, /De vaatwasser/);
+    assert.doesNotMatch(view.container.textContent, /Publiceren|Wie heeft toegang/);
+    await click("Bewerken");
+    await React.act(async () => view.editor().commands.setContent("<h2>Werkwijze</h2><p>Nieuwe instructie</p>"));
+    await click("Voorbeeld bekijken");
+    assert.match(view.container.textContent, /Nieuwe instructie/);
+    await click("Verder bewerken");
+    await click("Concept opslaan");
+    assert.equal(requests[0].headers["If-Match"], '"3"');
+    assert.equal(requests[0].data.action, "save");
+    assert.equal(richTextToPlainText(requests[0].data.article), "Werkwijze\nNieuwe instructie");
+    assert.match(view.container.textContent, /versie is gewijzigd/);
+    assert.match(view.editor().getText(), /Nieuwe instructie/);
+    status = 403;
+    await click("Concept opslaan");
+    assert.doesNotMatch(view.container.textContent, /Nieuwe instructie|Afwas|De vaatwasser/);
+    assert.match(view.container.textContent, /niet meer beschikbaar/);
+  } finally {
+    await view.dispose();
+    globalThis.fetch = previous;
+    if (locationDescriptor) Object.defineProperty(globalThis, "location", locationDescriptor);
+    else delete globalThis.location;
+    dom.window.history.replaceState(null, "", "/");
+  }
+});

@@ -84,7 +84,7 @@ final class Knowledge
                     $title = mb_stripos($r->title, $query) !== false;
                     $offset = mb_stripos($r->plaintext, $query);
                     if ($title || $offset !== false) {
-                        $hits[] = ['id' => $r->page, 'title' => $r->title, 'date' => $r->created_at,
+                        $hits[] = ['id' => $r->page, 'revision' => $items[$r->page]['draft'] ? $r->id : null, 'title' => $r->title, 'date' => $r->created_at,
                             'rank' => $title ? 0 : 1, 'snippet' => mb_substr($r->plaintext, max(0, (int) $offset - 45), 150)];
                     }
                 }
@@ -256,24 +256,28 @@ final class Knowledge
         }
         [$afterLevel, $after] = PageAccess::inspect($tree, $p->id, $actor);
         abort_unless($afterLevel === 3, 422, 'Behoud beheer via minstens één van je groepen.');
-        $preview = ['action' => $action, 'count' => count($affected), 'before' => $layers, 'after' => $after,
+        $changed = $affected;
+        if ($action === 'archive' || $action === 'restore') {
+            $batch = $action === 'archive' ? null : $p->id;
+            $changed = array_filter($affected, fn ($key) => $tree[$key]->batch === $batch, ARRAY_FILTER_USE_KEY);
+        }
+        $preview = ['action' => $action, 'count' => count($changed), 'before' => $layers, 'after' => $after,
             'parent' => $p->parent, 'position' => $p->position];
         $token = hash('sha256', json_encode([$c->organisationId, $c->actorId, $preview, $affected, $actor['options'], $p->rules], JSON_THROW_ON_ERROR));
         if (empty($data['confirm'])) {
             return ['preview' => $preview, 'confirm' => $token];
         }
         abort_unless(hash_equals($token, $data['confirm']), 412);
-        if ($action === 'archive' || $action === 'restore') {
-            foreach ($affected as $key => $version) {
-                $child = $tree[$key];
-                if ($child->batch !== ($action === 'archive' ? null : $p->id)) {
-                    continue;
-                }
+        // Child editors must review their audience again after a move or policy change.
+        // Leave independently archived subtrees alone on archive and restore.
+        foreach ($changed as $key => $version) {
+            $child = $tree[$key];
+            if ($action === 'archive' || $action === 'restore') {
                 $child->batch = $action === 'archive' ? $p->id : null;
-                if ($key !== $p->id) {
-                    $this->pages($c)->where('id', $key)->update(['batch' => $child->batch, 'version' => $version + 1]);
-                    $this->audit->record($c, 'notes.pages.'.$action, $key, $version + 1, ['batch']);
-                }
+            }
+            if ($key !== $p->id) {
+                $this->pages($c)->where('id', $key)->update(['batch' => $child->batch, 'version' => $version + 1]);
+                $this->audit->record($c, 'notes.pages.'.$action, $key, $version + 1, ['inherited_context']);
             }
         }
 
