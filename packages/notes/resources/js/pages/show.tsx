@@ -7,12 +7,7 @@ import {
     StatusPill,
 } from '@kampilo/ui';
 import { Button } from '@kampilo/ui/components/button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@kampilo/ui/components/card';
+import { ModulePanel } from '@kampilo/ui/components/module-overview';
 import {
     Dialog,
     DialogClose,
@@ -23,7 +18,7 @@ import {
     DialogTitle,
     DialogTrigger,
 } from '@kampilo/ui/components/dialog';
-import { Archive, ArrowLeft, Pencil } from 'lucide-react';
+import { Archive, ArrowLeft, Info, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import {
     recordDate,
@@ -44,222 +39,159 @@ export default function NotesShow({
     const base = `/organisations/${organisation.id}/notes`;
     const archive = useForm({ version: record.version });
     const [confirmOpen, setConfirmOpen] = useState(false);
+    const archived = record.status === 'archived';
+    const readable = permissions.note_read && ('internal_note' in record || 'internal_note_rich_text' in record);
+    const actions = <>
+        <Dialog>
+            <DialogTrigger asChild>
+                <Button variant="outline" className="min-h-11"><Info aria-hidden="true" />Gegevens</Button>
+            </DialogTrigger>
+            <DialogContent className="max-h-[85dvh] grid-cols-1 overflow-y-auto [overflow-wrap:anywhere]">
+                <DialogTitle>Notitiegegevens</DialogTitle>
+                <DialogDescription>{record.title}</DialogDescription>
+                <dl className="grid min-w-0 gap-4 text-sm sm:grid-cols-2 [&_dt]:text-muted-foreground [&_dd]:font-medium">
+                    <div><dt>Organisatie</dt><dd>{organisation.name}</dd></div>
+                    <div><dt>Versie</dt><dd>{record.version}</dd></div>
+                    <div><dt>Aangemaakt</dt><dd><time dateTime={record.created_at}>{recordDate(record.created_at)}</time></dd></div>
+                    <div><dt>Laatst gewijzigd</dt><dd><time dateTime={record.updated_at}>{recordDate(record.updated_at)}</time></dd></div>
+                    <div className="sm:col-span-2"><dt>Notitie-ID</dt><dd className="font-mono text-xs">{record.public_id}</dd></div>
+                </dl>
+            </DialogContent>
+        </Dialog>
+        {permissions.update && !archived && <Button asChild className="min-h-11">
+            <Link href={`${base}/${record.public_id}/edit`}><Pencil aria-hidden="true" />Bewerken</Link>
+        </Button>}
+    </>;
 
     return (
         <>
             <Head title={`${record.title} · Memo`} />
-            <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-4 p-3 sm:p-5">
-                <div className="flex justify-end">
-                    <ContextHelp compact topic={notesHelp.detail} />
-                </div>
-                <div>
-                    <Button variant="ghost" asChild>
-                        <Link href={base}>
-                            <ArrowLeft className="size-4" aria-hidden="true" />
-                            Alle records
-                        </Link>
-                    </Button>
-                </div>
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                    <SectionHeading
-                        eyebrow={`Memo · ${organisation.name}`}
-                        title={record.title}
-                    >
-                        <StatusPill>
-                            {record.status === 'active'
-                                ? 'Actief'
-                                : 'Gearchiveerd'}
-                        </StatusPill>
-                    </SectionHeading>
-                    {permissions.update && record.status === 'active' && (
-                        <Button asChild>
-                            <Link href={`${base}/${record.public_id}/edit`}>
-                                <Pencil className="size-4" aria-hidden="true" />
-                                Bewerken
+            <div className="mx-auto grid w-full min-w-0 max-w-5xl grid-cols-1 gap-3 p-3 sm:gap-4 sm:p-5 [overflow-wrap:anywhere] [html:has(&)]:[scrollbar-gutter:stable]">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                    <SectionHeading eyebrow={organisation.name} title="Memo" />
+                    <div className="flex max-w-full flex-wrap items-center gap-2">
+                        <Button variant="outline" asChild>
+                            <Link href={archived ? base + '?status=archived' : base}>
+                                <ArrowLeft aria-hidden="true" />{archived ? 'Archief' : 'Notities'}
                             </Link>
                         </Button>
-                    )}
+                        <ContextHelp compact topic={notesHelp.detail} />
+                    </div>
                 </div>
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Recordgegevens</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <dl className="grid gap-5 text-sm sm:grid-cols-2">
-                            <div>
-                                <dt className="text-muted-foreground">
-                                    Organisatie
-                                </dt>
-                                <dd className="mt-1 font-medium break-words">
-                                    {organisation.name}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt className="text-muted-foreground">
-                                    Recordversie
-                                </dt>
-                                <dd className="mt-1 font-medium">
-                                    {record.version}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt className="text-muted-foreground">
-                                    Aangemaakt
-                                </dt>
-                                <dd className="mt-1">
-                                    <time dateTime={record.created_at}>
-                                        {recordDate(record.created_at)}
-                                    </time>
-                                </dd>
-                            </div>
-                            <div>
-                                <dt className="text-muted-foreground">
-                                    Laatst gewijzigd
-                                </dt>
-                                <dd className="mt-1">
-                                    <time dateTime={record.updated_at}>
-                                        {recordDate(record.updated_at)}
-                                    </time>
-                                </dd>
-                            </div>
-                            <div className="sm:col-span-2">
-                                <dt className="text-muted-foreground">
-                                    Publiek record-ID
-                                </dt>
-                                <dd className="mt-1 font-mono text-xs break-all">
-                                    {record.public_id}
-                                </dd>
-                            </div>
-                        </dl>
-                    </CardContent>
-                </Card>
-                {permissions.note_read &&
-                    ('internal_note' in record ||
-                        'internal_note_rich_text' in record) && (
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>
-                                    Interne notitie · test met tekstopmaak
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                {record.internal_note_rich_text ? (
-                                    <RichTextViewer
-                                        content={record.internal_note_rich_text}
-                                        profile="standard"
-                                        className="text-sm leading-relaxed"
-                                    />
-                                ) : (
-                                    <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">
-                                        {record.internal_note ||
-                                            'Geen interne notitie toegevoegd.'}
-                                    </p>
-                                )}
-                            </CardContent>
-                        </Card>
-                    )}
-                {record.status === 'archived' && (
-                    <p className="text-sm leading-relaxed text-muted-foreground">
-                        Dit record is gearchiveerd. Het blijft bewaard en kan
-                        niet meer via de gewone bewerkactie worden gewijzigd.
-                    </p>
-                )}
-                {permissions.archive && record.status === 'active' && (
-                    <section className="rounded-xl border border-border bg-card p-4 sm:p-6">
-                        <h2 className="font-semibold">Record archiveren</h2>
-                        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                            Het record verdwijnt uit de actieve lijst. De
-                            gegevens blijven bewaard in het archief.
-                        </p>
-                        <Dialog
-                            open={confirmOpen}
-                            onOpenChange={setConfirmOpen}
-                        >
-                            <DialogTrigger asChild>
-                                <Button variant="outline" className="mt-4">
-                                    <Archive
-                                        className="size-4"
-                                        aria-hidden="true"
-                                    />
-                                    Archiveren
-                                </Button>
-                            </DialogTrigger>
-                            <DialogContent>
-                                <DialogHeader>
-                                    <DialogTitle>
-                                        Dit record archiveren?
-                                    </DialogTitle>
-                                    <DialogDescription>
-                                        “{record.title}” wordt verplaatst naar
-                                        het archief van {organisation.name}.
-                                        Deze actie wist geen gegevens.
-                                    </DialogDescription>
-                                </DialogHeader>
-                                <form
-                                    onSubmit={(event) => {
-                                        event.preventDefault();
-                                        archive.delete(
-                                            `${base}/${record.public_id}`,
-                                            {
-                                                preserveScroll: true,
-                                                onSuccess: () =>
-                                                    setConfirmOpen(false),
-                                            },
-                                        );
-                                    }}
-                                >
-                                    <input
-                                        type="hidden"
-                                        name="version"
-                                        value={archive.data.version}
-                                    />
-                                    {archive.errors.version && (
-                                        <p
-                                            role="alert"
-                                            className="mb-4 text-sm text-destructive"
-                                        >
-                                            {archive.errors.version}
-                                        </p>
-                                    )}
-                                    <DialogFooter>
-                                        <DialogClose asChild>
+                <ModulePanel title={record.title} actions={actions}>
+                    <div className="grid min-w-0 grid-cols-1 gap-4 p-3 sm:p-5">
+                        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                            <StatusPill tone={archived ? 'neutral' : 'success'}>{archived ? 'Gearchiveerd' : 'Actief'}</StatusPill>
+                            <span>Versie {record.version}</span>
+                            <time dateTime={record.updated_at}>Gewijzigd {recordDate(record.updated_at)}</time>
+                        </div>
+                        {readable && <div className="min-w-0 space-y-2">
+                            <h3 className="text-sm font-semibold">Interne notitie</h3>
+                            {record.internal_note_rich_text ? (
+                                <RichTextViewer content={record.internal_note_rich_text} profile="standard"
+                                    className="min-w-0 overflow-x-auto leading-relaxed" />
+                            ) : (
+                                <p className="leading-relaxed whitespace-pre-wrap">
+                                    {record.internal_note || 'Geen interne notitie toegevoegd.'}
+                                </p>
+                            )}
+                        </div>}
+                        {archived && <p className="text-sm text-muted-foreground">
+                            Deze notitie staat in het archief en kan niet meer worden bewerkt.
+                        </p>}
+                    </div>
+                    {permissions.archive && !archived && (
+                        <div className="flex flex-wrap items-center justify-end gap-3 p-3">
+                            <Dialog
+                                open={confirmOpen}
+                                onOpenChange={setConfirmOpen}
+                            >
+                                <DialogTrigger asChild>
+                                    <Button variant="outline" className="min-h-11">
+                                        <Archive
+                                            className="size-4"
+                                            aria-hidden="true"
+                                        />
+                                        Archiveren
+                                    </Button>
+                                </DialogTrigger>
+                                <DialogContent className="max-h-[85dvh] grid-cols-1 overflow-y-auto [overflow-wrap:anywhere]">
+                                    <DialogHeader>
+                                        <DialogTitle>
+                                            Deze notitie archiveren?
+                                        </DialogTitle>
+                                        <DialogDescription>
+                                            “{record.title}” wordt verplaatst naar
+                                            het archief van {organisation.name}.
+                                            Je kunt de notitie daarna alleen nog bekijken.
+                                        </DialogDescription>
+                                    </DialogHeader>
+                                    <form
+                                        onSubmit={(event) => {
+                                            event.preventDefault();
+                                            archive.delete(
+                                                `${base}/${record.public_id}`,
+                                                {
+                                                    preserveScroll: true,
+                                                    onSuccess: () =>
+                                                        setConfirmOpen(false),
+                                                },
+                                            );
+                                        }}
+                                    >
+                                        <input
+                                            type="hidden"
+                                            name="version"
+                                            value={archive.data.version}
+                                        />
+                                        {archive.errors.version && (
+                                            <p
+                                                role="alert"
+                                                className="mb-4 text-sm text-destructive"
+                                            >
+                                                {archive.errors.version}
+                                            </p>
+                                        )}
+                                        <DialogFooter>
+                                            <DialogClose asChild>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    disabled={archive.processing}
+                                                >
+                                                    Annuleren
+                                                </Button>
+                                            </DialogClose>
                                             <Button
-                                                type="button"
-                                                variant="outline"
+                                                type="submit"
+                                                variant="destructive"
                                                 disabled={archive.processing}
                                             >
-                                                Annuleren
+                                                {archive.processing
+                                                    ? 'Archiveren…'
+                                                    : 'Ja, archiveren'}
                                             </Button>
-                                        </DialogClose>
-                                        <Button
-                                            type="submit"
-                                            variant="destructive"
-                                            disabled={archive.processing}
-                                        >
-                                            {archive.processing
-                                                ? 'Archiveren…'
-                                                : 'Ja, archiveren'}
-                                        </Button>
-                                    </DialogFooter>
-                                </form>
-                            </DialogContent>
-                        </Dialog>
-                        {archive.errors.version && (
-                            <p
-                                role="alert"
-                                className="mt-3 text-sm text-destructive"
-                            >
-                                {archive.errors.version}{' '}
-                                <Link
-                                    href={`${base}/${record.public_id}`}
-                                    className="underline underline-offset-4"
+                                        </DialogFooter>
+                                    </form>
+                                </DialogContent>
+                            </Dialog>
+                            {archive.errors.version && (
+                                <p
+                                    role="alert"
+                                    className="text-sm text-destructive"
                                 >
-                                    Actuele versie ophalen
-                                </Link>
-                            </p>
-                        )}
-                    </section>
-                )}
+                                    {archive.errors.version}{' '}
+                                    <Link
+                                        href={`${base}/${record.public_id}`}
+                                        className="underline underline-offset-4"
+                                    >
+                                        Actuele versie ophalen
+                                    </Link>
+                                </p>
+                            )}
+                        </div>
+                    )}
+                </ModulePanel>
             </div>
         </>
     );

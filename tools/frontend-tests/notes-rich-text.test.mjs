@@ -30,6 +30,7 @@ for (const key of [
   "CustomEvent",
   "PointerEvent",
   "Node",
+  "NodeFilter",
   "MutationObserver",
   "DOMParser",
   "getComputedStyle",
@@ -79,7 +80,7 @@ function useForm(initial) {
       return form;
     },
   };
-  for (const method of ["post", "patch", "delete"])
+  for (const method of ["get", "post", "patch", "delete"])
     form[method] = (url, options = {}) => {
       environment.requests.push({ method, url, data: structuredClone(transform.current(data)) });
       const error = environment.outcomes.shift();
@@ -138,6 +139,7 @@ function loadSource(filename) {
 const { plainTextToRichText, richTextToPlainText, canonicalizeEditorDocument } = loadSource(
   path.join(root, "packages/ui/src/lib/rich-text.ts"),
 );
+const NotesIndex = loadSource(path.join(root, "packages/notes/resources/js/pages/index.tsx")).default;
 const NotesForm = loadSource(path.join(root, "packages/notes/resources/js/pages/form.tsx")).default;
 const NotesShow = loadSource(path.join(root, "packages/notes/resources/js/pages/show.tsx")).default;
 const organisation = { id: "org-a", name: "Testorganisatie A" };
@@ -209,7 +211,8 @@ test("Notes create mounts the real shared STANDARD editor and submits only canon
   });
   try {
     assert.equal(view.container.querySelector("[data-profile=standard]") !== null, true);
-    assert.match(view.container.textContent, /test met tekstopmaak/);
+    assert.match(view.container.textContent, /Interne notitie \(optioneel\)/);
+    assert.match(view.container.textContent, /Maximaal 4000 tekens/);
     await view.type("notes-title", "Test gedeelde editor");
     const editor = view.editor();
     await React.act(async () =>
@@ -428,6 +431,125 @@ test("Notes remounts for the current organisation/record and never submits anoth
     assert.equal(view.environment.requests[0].url, "/organisations/org-b/notes/record-b");
     assert.equal(view.environment.requests[0].data.version, 9);
     assert.equal(view.environment.requests[0].data.internal_note_rich_text, undefined);
+  } finally {
+    await view.dispose();
+  }
+});
+
+const click = async (target) => {
+  assert.ok(target);
+  await React.act(async () => target.click());
+};
+
+test("Memo keeps title search server-wide, totals page-local and the archive separate", async () => {
+  const data = Array.from({ length: 8 }, (_, i) => ({
+    ...record, public_id: "note-" + i, title: "Kamp " + i,
+    version: i === 0 ? 1 : 3, internal_note: "NOT_FOR_LIST",
+  }));
+  const records = { data, links: { next: "a+b=/", previous: null } };
+  const props = { organisation, records, permissions: all, filters: { search: "Kamp", status: "active" } };
+  const view = await mount(NotesIndex, props);
+  const el = (selector) => view.container.querySelector(selector);
+  try {
+    assert.equal(el('[aria-label="Notities · 8"]').getAttribute("aria-pressed"), "true");
+    assert.ok(el('a[href="/organisations/org-a/notes/create"]'));
+    assert.equal(view.container.querySelectorAll("section[aria-label=Notities] li").length, 6);
+    assert.doesNotMatch(view.container.textContent, /NOT_FOR_LIST/);
+    await click(el('[aria-label^="Volgende ·"]'));
+    assert.equal(view.container.querySelectorAll("section[aria-label=Notities] li").length, 2);
+    await click(el('[aria-label="Eerste versie · 1"]'));
+    assert.equal(el("section[aria-label=Notities] li a").getAttribute("href"), "/organisations/org-a/notes/note-0");
+    assert.equal(view.container.querySelectorAll("section[aria-label=Notities] li").length, 1);
+    await click(el('[aria-label="Herwerkt · 7"]'));
+    assert.equal(view.container.querySelectorAll("section[aria-label=Notities] li").length, 6);
+    assert.equal(el("section[aria-label=Notities] li h3").textContent, "Kamp 1");
+    await view.type("notes-search", "Kamp & bos");
+    await view.submit();
+    assert.deepEqual(view.environment.requests[0], {
+      method: "get", url: "/organisations/org-a/notes", data: { search: "Kamp & bos", status: "active" },
+    });
+    const next = new URL(el('nav[aria-label="Notitiepagina’s"] a').href);
+    assert.equal(next.searchParams.get("search"), "Kamp");
+    assert.equal(next.searchParams.get("cursor"), "a+b=/");
+    await view.render({ ...props, filters: { search: "", status: "archived" },
+      records: { data: [{ ...record, status: "archived" }], links: {} } });
+    assert.equal(el('input[type="search"]').value, "");
+    assert.equal(el('[aria-label="Notities · 1"]').getAttribute("aria-pressed"), "true");
+    assert.ok(el('section[aria-label="Archief"]'));
+    assert.equal(el('a[href$="/create"]'), null);
+    await view.render({ ...props, permissions: { ...all, create: false }, records: { data: [], links: {} } });
+    assert.match(view.container.textContent, /Geen notities gevonden/);
+    assert.equal(el('a[href$="/create"]'), null);
+  } finally {
+    await view.dispose();
+  }
+});
+
+test("Memo filters by inclusive local date, sorts the page and resets without editing the source", async () => {
+  const day = (n) => new Date(2026, 9, n, 23, 45).toISOString();
+  const data = ["Zaal", "Bos", "Afwas"].map((title, i) => ({
+    ...record, title, public_id: "p" + i, updated_at: day(i === 2 ? 11 : 12),
+  }));
+  const view = await mount(NotesIndex, { organisation, permissions: all, records: { data, links: {} } });
+  const button = (label) => [...document.querySelectorAll("button")].find(b => b.textContent === label);
+  const titles = () => [...view.container.querySelectorAll("section[aria-label=Notities] li h3")].map(e => e.textContent);
+  try {
+    await click(button("Filters"));
+    const dialog = document.querySelector('[role="dialog"]');
+    assert.ok(dialog);
+    for (const input of dialog.querySelectorAll('input[type="date"]')) {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      await React.act(async () => {
+        set.call(input, "2026-10-12");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+    await React.act(async () => {
+      const select = dialog.querySelector("select");
+      select.value = "title";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await click(button("Toepassen"));
+    assert.deepEqual(titles(), ["Bos", "Zaal"]);
+    assert.match(view.container.textContent, /2 van 3 gevonden/);
+    assert.ok(view.container.querySelector('[aria-label="Herwerkt · 2"]'));
+    await click(button("Toon alles"));
+    assert.deepEqual(titles(), ["Zaal", "Bos", "Afwas"]);
+    assert.deepEqual(view.environment.requests, []);
+  } finally {
+    await view.dispose();
+  }
+});
+
+test("Memo puts metadata behind a dialog and protects archived and restricted notes", async () => {
+  const permissions = { ...all, archive: true };
+  const view = await mount(NotesShow, { organisation, record, permissions });
+  const button = (label) => [...document.querySelectorAll("button")].find(b => b.textContent === label);
+  try {
+    assert.doesNotMatch(view.container.textContent, /Notitie-ID/);
+    await click(button("Gegevens"));
+    const dialog = document.querySelector('[role="dialog"]');
+    assert.match(dialog.textContent, /Notitie-IDrecord-a/);
+    await click(dialog.querySelector("button"));
+    assert.ok(view.container.querySelector('a[href$="/edit"]'));
+    await click(button("Archiveren"));
+    assert.ok(button("Ja, archiveren"));
+    await click(button("Annuleren"));
+    assert.deepEqual(view.environment.requests, []);
+    await view.render({ organisation, permissions: { ...permissions, note_read: false },
+      record: { ...record, status: "archived", internal_note: "NOT_FOR_DISPLAY" } });
+    assert.equal(view.container.querySelector('a[href$="/edit"]'), null);
+    assert.ok(view.container.querySelector('a[href$="?status=archived"]'));
+    assert.doesNotMatch(view.container.textContent, /NOT_FOR_DISPLAY/);
+    assert.equal(button("Archiveren"), undefined);
+    await view.render({ organisation, permissions: all, record });
+    assert.equal(button("Archiveren"), undefined);
+    await view.render({ organisation, permissions, record });
+    await click(button("Archiveren"));
+    await click(button("Ja, archiveren"));
+    assert.deepEqual(view.environment.requests, [
+      { method: "delete", url: "/organisations/org-a/notes/record-a", data: { version: 7 } },
+    ]);
   } finally {
     await view.dispose();
   }

@@ -84,7 +84,7 @@ function Projects({ organisation, items, page, view, has_more, permissions }: Pr
             help="Kies Projecten, Archief of Soorten. Klik op een totaal om de lijst te beperken. Open een project voor de details.">
             <ProjectTasks base={base} view={view} />
             {items.length > 0 ? (
-                <ModuleList items={visible} label={title + ' · op deze pagina'}
+                <ModuleList items={visible} totalCount={items.length} label={title + ' · op deze pagina'}
                     controls={<ProjectFilters items={items} value={filters} onChange={setFilters} />}
                     panel={{ title, actions: create }}
                     filterKey={JSON.stringify(filters)} resetFilters={() => setFilters(defaults)}
