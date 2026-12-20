@@ -23,7 +23,7 @@ class NotesArchitectureTest extends TestCase
     public function test_current_app_presets_match_runtime_and_create_no_actor_assignments(): void
     {
         $manifest = json_decode((string) file_get_contents(__DIR__.'/../../manifest.json'), true, 64, JSON_THROW_ON_ERROR);
-        $this->assertSame('0.1.2', $manifest['version']);
+        $this->assertSame('0.2.0', $manifest['version']);
         $this->assertSame('>=2.0.0-alpha.39 <3.0.0', $manifest['requires']['core']);
         $this->assertSame('>=1.8.0 <2.0.0', $manifest['requires']['contracts']);
         $expected = RolePresetDefinition::normalize(NotesRecords::APP, array_map(fn ($preset) => RolePresetDefinition::fromManifest(NotesRecords::APP, $preset), $manifest['role_presets']));
@@ -37,11 +37,11 @@ class NotesArchitectureTest extends TestCase
     {
         $manifest = json_decode((string) file_get_contents(__DIR__.'/../../manifest.json'), true, 64, JSON_THROW_ON_ERROR);
         $this->assertSame('kampilo.notes', $manifest['id']);
-        $this->assertSame('0.1.2', $manifest['version']);
+        $this->assertSame('0.2.0', $manifest['version']);
         $this->assertSame('Kampilo\\Notes\\NotesServiceProvider', $manifest['provider']);
         $this->assertSame('>=2.0.0-alpha.39 <3.0.0', $manifest['requires']['core']);
         $this->assertSame('>=1.8.0 <2.0.0', $manifest['requires']['contracts']);
-        $this->assertCount(6, $manifest['permissions']);
+        $this->assertCount(9, $manifest['permissions']);
         foreach ($manifest['permissions'] as $permission) {
             $this->assertStringStartsWith('notes.records.', $permission);
         }
@@ -93,7 +93,7 @@ class NotesArchitectureTest extends TestCase
         }
     }
 
-    public function test_actual_five_api_routes_match_the_published_operation_catalogue(): void
+    public function test_actual_seven_api_routes_match_the_published_operation_catalogue(): void
     {
         $api = json_decode((string) file_get_contents(__DIR__.'/../../openapi.json'), true, 64, JSON_THROW_ON_ERROR);
         $expected = [];
@@ -105,7 +105,7 @@ class NotesArchitectureTest extends TestCase
             }
         }
         $actual = [];
-        $operations = ['api.notes.index' => 'notes.records.list', 'api.notes.show' => 'notes.records.show', 'api.notes.store' => 'notes.records.create', 'api.notes.update' => 'notes.records.update', 'api.notes.archive' => 'notes.records.archive'];
+        $operations = ['api.notes.pages.read' => 'notes.pages.read', 'api.notes.pages.write' => 'notes.pages.write', 'api.notes.index' => 'notes.records.list', 'api.notes.show' => 'notes.records.show', 'api.notes.store' => 'notes.records.create', 'api.notes.update' => 'notes.records.update', 'api.notes.archive' => 'notes.records.archive'];
         foreach ($this->app['router']->getRoutes() as $route) {
             if (! str_starts_with($route->getName() ?? '', 'api.notes.')) {
                 continue;
@@ -116,7 +116,7 @@ class NotesArchitectureTest extends TestCase
         }
         ksort($expected);
         ksort($actual);
-        $this->assertCount(5, $actual);
+        $this->assertCount(7, $actual);
         $this->assertSame($expected, $actual);
     }
 }

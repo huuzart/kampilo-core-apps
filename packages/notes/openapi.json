@@ -46,7 +46,10 @@
                         "in": "query",
                         "schema": {
                             "type": "string",
-                            "enum": ["active", "archived"],
+                            "enum": [
+                                "active",
+                                "archived"
+                            ],
                             "default": "active"
                         }
                     },
@@ -74,7 +77,10 @@
                         "required": false,
                         "schema": {
                             "type": "integer",
-                            "enum": [0, 1],
+                            "enum": [
+                                0,
+                                1
+                            ],
                             "default": 0
                         },
                         "description": "Explicit opt-in to the internal_note_rich_text envelope. Current note.read remains required; without it neither plain nor rich note content is selected or returned. Default0 retains the existing response."
@@ -215,7 +221,9 @@
                                 "schema": {
                                     "type": "object",
                                     "additionalProperties": false,
-                                    "required": ["data"],
+                                    "required": [
+                                        "data"
+                                    ],
                                     "properties": {
                                         "data": {
                                             "$ref": "#/components/schemas/NotesRecord"
@@ -358,7 +366,9 @@
                                 "schema": {
                                     "type": "object",
                                     "additionalProperties": false,
-                                    "required": ["data"],
+                                    "required": [
+                                        "data"
+                                    ],
                                     "properties": {
                                         "data": {
                                             "$ref": "#/components/schemas/NotesRecord"
@@ -456,7 +466,10 @@
                         "required": false,
                         "schema": {
                             "type": "integer",
-                            "enum": [0, 1],
+                            "enum": [
+                                0,
+                                1
+                            ],
                             "default": 0
                         },
                         "description": "Explicit opt-in to the internal_note_rich_text envelope. Current note.read remains required; without it neither plain nor rich note content is selected or returned. Default0 retains the existing response."
@@ -505,7 +518,9 @@
                                 "schema": {
                                     "type": "object",
                                     "additionalProperties": false,
-                                    "required": ["data"],
+                                    "required": [
+                                        "data"
+                                    ],
                                     "properties": {
                                         "data": {
                                             "$ref": "#/components/schemas/NotesRecord"
@@ -640,7 +655,9 @@
                                 "schema": {
                                     "type": "object",
                                     "additionalProperties": false,
-                                    "required": ["data"],
+                                    "required": [
+                                        "data"
+                                    ],
                                     "properties": {
                                         "data": {
                                             "$ref": "#/components/schemas/NotesRecord"
@@ -732,6 +749,120 @@
                     }
                 }
             }
+        },
+        "/api/v1/organisations/{organisation}/notes/pages": {
+            "parameters": [
+                {
+                    "name": "organisation",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "get": {
+                "operationId": "notes.pages.read",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "revision",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Visible tree, actor capabilities, selected page and published matches"
+                    },
+                    "404": {
+                        "description": "Unavailable"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "notes.pages.write",
+                "parameters": [
+                    {
+                        "name": "If-Match",
+                        "in": "header",
+                        "description": "Quoted version required except for create, star and seen",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "action",
+                                    "id"
+                                ],
+                                "properties": {
+                                    "action": {
+                                        "enum": [
+                                            "create",
+                                            "save",
+                                            "publish",
+                                            "revert",
+                                            "access",
+                                            "move",
+                                            "archive",
+                                            "restore",
+                                            "seen",
+                                            "star"
+                                        ]
+                                    },
+                                    "id": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    },
+                                    "article": {
+                                        "type": "object"
+                                    },
+                                    "title": {
+                                        "type": "string"
+                                    },
+                                    "rules": {
+                                        "type": "object"
+                                    },
+                                    "confirm": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Mutation result or structural preview. Resubmit with confirm to commit."
+                    },
+                    "412": {
+                        "description": "Stale version or preview"
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -770,7 +901,10 @@
                     },
                     "status": {
                         "type": "string",
-                        "enum": ["active", "archived"]
+                        "enum": [
+                            "active",
+                            "archived"
+                        ]
                     },
                     "version": {
                         "type": "integer",
@@ -787,7 +921,10 @@
                         "format": "date-time"
                     },
                     "internal_note": {
-                        "type": ["string", "null"],
+                        "type": [
+                            "string",
+                            "null"
+                        ],
                         "maxLength": 4000,
                         "description": "Present only with current notes.records.note.read permission. Rich writes derive this field from validated JSON. Legacy writes atomically clear rich content; default responses retain the original shape."
                     },
@@ -808,7 +945,9 @@
             "NotesCreate": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["title"],
+                "required": [
+                    "title"
+                ],
                 "properties": {
                     "title": {
                         "type": "string",
@@ -816,7 +955,10 @@
                         "maxLength": 160
                     },
                     "internal_note": {
-                        "type": ["string", "null"],
+                        "type": [
+                            "string",
+                            "null"
+                        ],
                         "maxLength": 4000,
                         "description": "Requires current notes.records.note.write; forbidden input is rejected."
                     },
@@ -833,7 +975,10 @@
                     }
                 },
                 "not": {
-                    "required": ["internal_note", "internal_note_rich_text"]
+                    "required": [
+                        "internal_note",
+                        "internal_note_rich_text"
+                    ]
                 }
             },
             "NotesUpdate": {
@@ -847,7 +992,10 @@
                         "maxLength": 160
                     },
                     "internal_note": {
-                        "type": ["string", "null"],
+                        "type": [
+                            "string",
+                            "null"
+                        ],
                         "maxLength": 4000,
                         "description": "Requires current notes.records.note.write; forbidden input is rejected."
                     },
@@ -865,12 +1013,21 @@
                 },
                 "minProperties": 1,
                 "not": {
-                    "required": ["internal_note", "internal_note_rich_text"]
+                    "required": [
+                        "internal_note",
+                        "internal_note_rich_text"
+                    ]
                 }
             },
             "Problem": {
                 "type": "object",
-                "required": ["type", "title", "status", "code", "request_id"],
+                "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "request_id"
+                ],
                 "properties": {
                     "type": {
                         "type": "string"
@@ -885,7 +1042,10 @@
                         "type": "string"
                     },
                     "request_id": {
-                        "type": ["string", "null"]
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "errors": {
                         "type": "object",
@@ -901,7 +1061,11 @@
             "NotesPage": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["data", "links", "meta"],
+                "required": [
+                    "data",
+                    "links",
+                    "meta"
+                ],
                 "properties": {
                     "data": {
                         "type": "array",
@@ -913,20 +1077,32 @@
                     "links": {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["next", "previous"],
+                        "required": [
+                            "next",
+                            "previous"
+                        ],
                         "properties": {
                             "next": {
-                                "type": ["string", "null"]
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
                             },
                             "previous": {
-                                "type": ["string", "null"]
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
                             }
                         }
                     },
                     "meta": {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["per_page", "has_more"],
+                        "required": [
+                            "per_page",
+                            "has_more"
+                        ],
                         "properties": {
                             "per_page": {
                                 "type": "integer",
@@ -945,7 +1121,9 @@
                     {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["type"],
+                        "required": [
+                            "type"
+                        ],
                         "properties": {
                             "type": {
                                 "type": "string",
@@ -956,7 +1134,9 @@
                     {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["type"],
+                        "required": [
+                            "type"
+                        ],
                         "properties": {
                             "type": {
                                 "type": "string",
@@ -967,7 +1147,9 @@
                     {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["type"],
+                        "required": [
+                            "type"
+                        ],
                         "properties": {
                             "type": {
                                 "type": "string",
@@ -978,7 +1160,10 @@
                     {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["type", "attrs"],
+                        "required": [
+                            "type",
+                            "attrs"
+                        ],
                         "properties": {
                             "type": {
                                 "type": "string",
@@ -987,7 +1172,9 @@
                             "attrs": {
                                 "type": "object",
                                 "additionalProperties": false,
-                                "required": ["href"],
+                                "required": [
+                                    "href"
+                                ],
                                 "properties": {
                                     "href": {
                                         "type": "string",
@@ -1006,7 +1193,10 @@
                     {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["type", "text"],
+                        "required": [
+                            "type",
+                            "text"
+                        ],
                         "properties": {
                             "type": {
                                 "type": "string",
@@ -1030,7 +1220,9 @@
                     {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["type"],
+                        "required": [
+                            "type"
+                        ],
                         "properties": {
                             "type": {
                                 "type": "string",
@@ -1045,7 +1237,9 @@
                     {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["type"],
+                        "required": [
+                            "type"
+                        ],
                         "properties": {
                             "type": {
                                 "type": "string",
@@ -1065,7 +1259,10 @@
                                 "required": [],
                                 "properties": {
                                     "textAlign": {
-                                        "type": ["string", "null"],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
                                         "enum": [
                                             "left",
                                             "center",
@@ -1081,7 +1278,10 @@
                     {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["type", "attrs"],
+                        "required": [
+                            "type",
+                            "attrs"
+                        ],
                         "properties": {
                             "type": {
                                 "type": "string",
@@ -1098,14 +1298,22 @@
                             "attrs": {
                                 "type": "object",
                                 "additionalProperties": false,
-                                "required": ["level"],
+                                "required": [
+                                    "level"
+                                ],
                                 "properties": {
                                     "level": {
                                         "type": "integer",
-                                        "enum": [2, 3]
+                                        "enum": [
+                                            2,
+                                            3
+                                        ]
                                     },
                                     "textAlign": {
-                                        "type": ["string", "null"],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
                                         "enum": [
                                             "left",
                                             "center",
@@ -1121,7 +1329,10 @@
                     {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["type", "content"],
+                        "required": [
+                            "type",
+                            "content"
+                        ],
                         "properties": {
                             "type": {
                                 "type": "string",
@@ -1132,7 +1343,10 @@
                                 "items": {
                                     "type": "object",
                                     "additionalProperties": false,
-                                    "required": ["type", "content"],
+                                    "required": [
+                                        "type",
+                                        "content"
+                                    ],
                                     "properties": {
                                         "type": {
                                             "type": "string",
@@ -1156,7 +1370,10 @@
                     {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["type", "content"],
+                        "required": [
+                            "type",
+                            "content"
+                        ],
                         "properties": {
                             "type": {
                                 "type": "string",
@@ -1179,7 +1396,10 @@
                                 "items": {
                                     "type": "object",
                                     "additionalProperties": false,
-                                    "required": ["type", "content"],
+                                    "required": [
+                                        "type",
+                                        "content"
+                                    ],
                                     "properties": {
                                         "type": {
                                             "type": "string",
@@ -1203,7 +1423,10 @@
                     {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["type", "content"],
+                        "required": [
+                            "type",
+                            "content"
+                        ],
                         "properties": {
                             "type": {
                                 "type": "string",
@@ -1222,7 +1445,9 @@
                     {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["type"],
+                        "required": [
+                            "type"
+                        ],
                         "properties": {
                             "type": {
                                 "type": "string",
@@ -1233,7 +1458,10 @@
                     {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["type", "content"],
+                        "required": [
+                            "type",
+                            "content"
+                        ],
                         "properties": {
                             "type": {
                                 "type": "string",
@@ -1244,7 +1472,9 @@
                                 "items": {
                                     "type": "object",
                                     "additionalProperties": false,
-                                    "required": ["type"],
+                                    "required": [
+                                        "type"
+                                    ],
                                     "properties": {
                                         "type": {
                                             "type": "string",
@@ -1376,12 +1606,18 @@
             "RichTextEnvelope": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["content", "schemaVersion"],
+                "required": [
+                    "content",
+                    "schemaVersion"
+                ],
                 "properties": {
                     "content": {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["type", "content"],
+                        "required": [
+                            "type",
+                            "content"
+                        ],
                         "properties": {
                             "type": {
                                 "type": "string",

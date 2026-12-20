@@ -131,7 +131,7 @@ function Notes({ organisation, records, permissions, filters = { search: '', sta
     return <div className="mx-auto grid w-full min-w-0 max-w-5xl grid-cols-1 gap-3 p-3 sm:gap-4 sm:p-5 [overflow-wrap:anywhere] [html:has(&)]:[scrollbar-gutter:stable]">
         <Head title={`Memo · ${organisation.name}`} />
         <div className="flex items-start justify-between gap-2">
-            <SectionHeading eyebrow={organisation.name} title="Memo" />
+            <div><SectionHeading eyebrow={organisation.name} title="Memo" /><Link className="underline" href={base + '/knowledge'}>Kennisbank openen</Link></div>
             <ContextHelp compact topic={notesHelp.list} />
         </div>
         <ModuleTasks label="Memo" tasks={[

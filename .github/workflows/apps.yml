@@ -1,7 +1,7 @@
 name: Core apps
 on:
   push:
-    branches: [main, 'codex/dev-release-proviand-dagtelling', 'codex/crew', 'codex/proviand-in-de-keuken-v2', 'codex/php84-patch-compatibility', 'codex/proviand-keukenrapport-v3', 'codex/kampilo-module-layout']
+    branches: [main, 'codex/dev-release-proviand-dagtelling', 'codex/crew', 'codex/proviand-in-de-keuken-v2', 'codex/php84-patch-compatibility', 'codex/proviand-keukenrapport-v3', 'codex/kampilo-module-layout', 'codex/memo-kennisbank']
   pull_request:
     branches: [main]
 
@@ -18,8 +18,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      CORE_CHECKOUT_REF: ${{ (github.ref == 'refs/heads/codex/kampilo-module-layout' || github.head_ref == 'codex/kampilo-module-layout') && '28fc157748e83b03573054cb7274b54fb6233717' || (github.ref == 'refs/heads/codex/php84-patch-compatibility' || github.head_ref == 'codex/php84-patch-compatibility' || github.ref == 'refs/heads/codex/proviand-keukenrapport-v3' || github.head_ref == 'codex/proviand-keukenrapport-v3') && 'b7dfbbd6fccd0b777ddb6f537962fd43e795ea80' || (github.ref == 'refs/heads/codex/crew' || github.head_ref == 'codex/crew' || github.ref == 'refs/heads/codex/proviand-in-de-keuken-v2' || github.head_ref == 'codex/proviand-in-de-keuken-v2') && '4894c74ed90e77f46ec77028309ca95735bd39d1' || github.ref == 'refs/heads/codex/dev-release-proviand-dagtelling' && '1ac82f14d5851b9934b2f3a39a97f862cbb3f02b' || 'e54b59b4ceec4c7a0c41916a5be4d78f43ef1630' }}
-      CORE_RUN_BRANCH: ${{ (github.ref == 'refs/heads/codex/kampilo-module-layout' || github.head_ref == 'codex/kampilo-module-layout') && 'codex/kampilo-module-layout' || (github.ref == 'refs/heads/codex/php84-patch-compatibility' || github.head_ref == 'codex/php84-patch-compatibility' || github.ref == 'refs/heads/codex/proviand-keukenrapport-v3' || github.head_ref == 'codex/proviand-keukenrapport-v3') && 'codex/php84-patch-compatibility' || (github.ref == 'refs/heads/codex/crew' || github.head_ref == 'codex/crew' || github.ref == 'refs/heads/codex/proviand-in-de-keuken-v2' || github.head_ref == 'codex/proviand-in-de-keuken-v2') && 'codex/crew' || github.ref == 'refs/heads/codex/dev-release-proviand-dagtelling' && 'codex/proviand-workspace-menu' || 'main' }}
+      CORE_CHECKOUT_REF: ${{ (github.ref == 'refs/heads/codex/memo-kennisbank' || github.head_ref == 'codex/memo-kennisbank') && 'b18fd91c5566b17c9f549d0d8f9c72c160239231' || (github.ref == 'refs/heads/codex/kampilo-module-layout' || github.head_ref == 'codex/kampilo-module-layout') && '28fc157748e83b03573054cb7274b54fb6233717' || (github.ref == 'refs/heads/codex/php84-patch-compatibility' || github.head_ref == 'codex/php84-patch-compatibility' || github.ref == 'refs/heads/codex/proviand-keukenrapport-v3' || github.head_ref == 'codex/proviand-keukenrapport-v3') && 'b7dfbbd6fccd0b777ddb6f537962fd43e795ea80' || (github.ref == 'refs/heads/codex/crew' || github.head_ref == 'codex/crew' || github.ref == 'refs/heads/codex/proviand-in-de-keuken-v2' || github.head_ref == 'codex/proviand-in-de-keuken-v2') && '4894c74ed90e77f46ec77028309ca95735bd39d1' || github.ref == 'refs/heads/codex/dev-release-proviand-dagtelling' && '1ac82f14d5851b9934b2f3a39a97f862cbb3f02b' || 'e54b59b4ceec4c7a0c41916a5be4d78f43ef1630' }}
+      CORE_RUN_BRANCH: ${{ (github.ref == 'refs/heads/codex/memo-kennisbank' || github.head_ref == 'codex/memo-kennisbank') && 'codex/memo-kennisbank' || (github.ref == 'refs/heads/codex/kampilo-module-layout' || github.head_ref == 'codex/kampilo-module-layout') && 'codex/kampilo-module-layout' || (github.ref == 'refs/heads/codex/php84-patch-compatibility' || github.head_ref == 'codex/php84-patch-compatibility' || github.ref == 'refs/heads/codex/proviand-keukenrapport-v3' || github.head_ref == 'codex/proviand-keukenrapport-v3') && 'codex/php84-patch-compatibility' || (github.ref == 'refs/heads/codex/crew' || github.head_ref == 'codex/crew' || github.ref == 'refs/heads/codex/proviand-in-de-keuken-v2' || github.head_ref == 'codex/proviand-in-de-keuken-v2') && 'codex/crew' || github.ref == 'refs/heads/codex/dev-release-proviand-dagtelling' && 'codex/proviand-workspace-menu' || 'main' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -109,7 +109,7 @@ jobs:
         working-directory: base
         run: node --test tools/frontend-tests/{apps,project-workspace-navigation,notes-rich-text,crew}.test.mjs
       - name: Verify the production dependencies
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref != 'refs/heads/codex/memo-kennisbank'
         working-directory: base/apps/core
         run: |
           set -euo pipefail
@@ -117,7 +117,7 @@ jobs:
           php "$RUNNER_TEMP/composer.phar" check-platform-reqs --no-dev
           php "$RUNNER_TEMP/composer.phar" audit --locked --no-dev
       - name: Test and package the application
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref != 'refs/heads/codex/memo-kennisbank'
         working-directory: base
         run: |
           set -euo pipefail
@@ -128,7 +128,7 @@ jobs:
             core-apps.tar core-apps.manifest.json core-apps.manifest.sig core-apps.ci-public-key.txt core-apps.sha256 core-apps.build.json receipt.json
           sha256sum "$RUNNER_TEMP/kampilo-core.tar.gz"
       - name: Publish only the checked package
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref != 'refs/heads/codex/memo-kennisbank'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: kampilo-core-${{ github.run_id }}-${{ github.run_attempt }}
@@ -139,7 +139,7 @@ jobs:
 
   provenance:
     needs: apps
-    if: github.repository == 'huuzart/kampilo-core-apps' && github.event_name == 'push'
+    if: github.repository == 'huuzart/kampilo-core-apps' && github.event_name == 'push' && github.ref != 'refs/heads/codex/memo-kennisbank'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:

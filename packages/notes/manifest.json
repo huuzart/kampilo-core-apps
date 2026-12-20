@@ -2,7 +2,7 @@
     "manifest_schema": "kampilo.app/1",
     "id": "kampilo.notes",
     "name": "Kampilo Notities",
-    "version": "0.1.2",
+    "version": "0.2.0",
     "requires": {
         "core": ">=2.0.0-alpha.39 <3.0.0",
         "contracts": ">=1.8.0 <2.0.0"
@@ -20,7 +20,10 @@
         "notes.records.update",
         "notes.records.archive",
         "notes.records.note.read",
-        "notes.records.note.write"
+        "notes.records.note.write",
+        "notes.records.pages.edit",
+        "notes.records.pages.publish",
+        "notes.records.pages.manage"
     ],
     "notification_types": [
         {
@@ -35,10 +38,12 @@
         "notes.records.show",
         "notes.records.create",
         "notes.records.update",
-        "notes.records.archive"
+        "notes.records.archive",
+        "notes.pages.read",
+        "notes.pages.write"
     ],
     "distribution": "prebuilt_signed_composition",
-    "schema_release": "N2",
+    "schema_release": "N3",
     "openapi": "openapi.json",
     "navigation": {
         "title": "Memo",

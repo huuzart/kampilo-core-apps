@@ -87,6 +87,7 @@ export default function NotesShow({
                         </div>
                         {readable && <div className="min-w-0 space-y-2">
                             <h3 className="text-sm font-semibold">Interne notitie</h3>
+                            {permissions.create && <Link className="underline" href={base + '/knowledge?source=' + record.public_id + '&sourceVersion=' + record.version}>Overnemen als artikelconcept…</Link>}
                             {record.internal_note_rich_text ? (
                                 <RichTextViewer content={record.internal_note_rich_text} profile="standard"
                                     className="min-w-0 overflow-x-auto leading-relaxed" />

@@ -19,10 +19,13 @@ final class NotesServiceProvider extends ServiceProvider
     public function boot(NotificationRegistry $notifications, RolePresetRegistry $rolePresets): void
     {
         // Configure the framework transform for this package-owned structured content.
-        TrimStrings::except(['internal_note_rich_text.*']);
+        TrimStrings::except(['internal_note_rich_text.*', 'article.*']);
         $registry = $this->app->make(PermissionRegistry::class);
         $definitions = [];
         $labels = [
+            'notes.records.pages.edit' => ['Artikelen bewerken', 'Bekijk concepten en maak nieuwe revisies.'],
+            'notes.records.pages.publish' => ['Artikelen publiceren', 'Publiceer een gecontroleerd concept.'],
+            'notes.records.pages.manage' => ['Paginatoegang beheren', 'Beheer structuur, groepen en archief.'],
             'notes.records.read' => ['Notities bekijken', 'Bekijk titels, status en versies binnen de organisatie.'],
             'notes.records.create' => ['Notities toevoegen', 'Maak een nieuwe notitie binnen de organisatie.'],
             'notes.records.update' => ['Notities bewerken', 'Wijzig een actieve notitie met versiecontrole.'],
@@ -32,7 +35,7 @@ final class NotesServiceProvider extends ServiceProvider
         ];
         foreach ($labels as $key => [$label, $description]) {
             $id = Uuid::v5(Uuid::fromString('6ba7b811-9dad-11d1-80b4-00c04fd430c8'), 'https://kampilo.be/contracts/notes/permissions/'.$key)->toRfc4122();
-            $definitions[] = new PermissionDefinition($id, NotesRecords::APP, $key, 'Memo', $label, $description, str_contains($key, '.note.'));
+            $definitions[] = new PermissionDefinition($id, NotesRecords::APP, $key, 'Memo', $label, $description, str_contains($key, '.note.') || str_contains($key, '.pages.'));
         }
         $registry->register(NotesRecords::APP, $definitions);
         $rolePresets->register(NotesRecords::APP, [

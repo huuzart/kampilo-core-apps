@@ -19,6 +19,9 @@ final class NotesWebController
 
     public function index(Request $request): Response
     {
+        if (!$request->query() && app()->bound(\Kampilo\Contracts\GroupDirectory::class)) {
+            return app(KnowledgeController::class)->home($request, $this->authorization);
+        }
         $filters = $request->query();
 
         return Inertia::render('notes/index', [
