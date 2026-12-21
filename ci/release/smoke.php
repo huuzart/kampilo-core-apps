@@ -96,11 +96,11 @@ try {
     $helloRoutes = array_values(array_filter($app->make('router')->getRoutes()->getRoutes(), fn ($route): bool => str_starts_with((string) $route->getName(), 'hello.') || str_starts_with((string) $route->getName(), 'api.hello.')));
     $expectedApps = ['notes', 'projects', 'kitchen'];
     $installedApps = $app->make(InstalledApps::class)->all();
-    $expectedPageCount = 26;
+    $expectedPageCount = 27;
     if ($helloRoutes !== [] || is_dir($root.'/packages/hello') || class_exists('Kampilo\\Hello\\HelloServiceProvider')) {
         throw new RuntimeException('RETIRED_APP_IN_ARTIFACT');
     }
-    if (count($installedApps) !== count($expectedApps) || count($appPages) !== $expectedPageCount) {
+    if (count($installedApps) !== count($expectedApps) || count($appPages) !== $expectedPageCount || ! in_array('resources/js/composition-pages/notes/knowledge.tsx', $appPages, true)) {
         throw new RuntimeException('APPSET_COMPOSITION_SMOKE');
     }
     foreach ($expectedApps as $directory) {
@@ -108,14 +108,14 @@ try {
         $class = ucfirst($directory).'ServiceProvider';
         $routes = array_filter($app->make('router')->getRoutes()->getRoutes(), fn ($route): bool => str_starts_with((string) $route->getName(), $directory.'.') || str_starts_with((string) $route->getName(), 'api.'.$directory.'.'));
         $expectedRoutes = match ($directory) {
+            'notes' => ['notes.index', 'api.notes.index', 'notes.knowledge', 'notes.pages.read', 'notes.pages.write', 'api.notes.pages.read', 'api.notes.pages.write'],
             'projects' => ['projects.index', 'api.projects.index', 'project-roles.web.team', 'projects.crew', 'project-workspace.crew'],
             'kitchen' => ['kitchen.web.home', 'kitchen.api.diners.show', 'kitchen.web.retention.index',
                 'kitchen.web.day.index', 'kitchen.web.day.meal', 'kitchen.web.substances.index', 'kitchen.web.contacts.show', 'kitchen.web.crew-meals.index', 'kitchen.api.crew-meals.preference', 'kitchen.web.menu.index', 'kitchen.web.menu.print', 'kitchen.web.recipes.index', 'kitchen.web.purchases.index', 'kitchen.web.purchases.standards.index'],
             default => [$directory.'.index', 'api.'.$directory.'.index'],
         };
         $hasRoutes = $app->make('router')->has($expectedRoutes);
-        $referenceRoutes = in_array($directory, ['hello', 'notes'], true);
-        if (! in_array('kampilo.'.$directory, $ids, true) || ! $hasRoutes || ($referenceRoutes && count($routes) !== 12) || ! is_file($root.'/packages/'.$directory.'/src/'.$class.'.php')) {
+        if (! in_array('kampilo.'.$directory, $ids, true) || ! $hasRoutes || ($directory === 'notes' && count($routes) !== 17) || ! is_file($root.'/packages/'.$directory.'/src/'.$class.'.php')) {
             throw new RuntimeException('APPSET_COMPOSITION_SMOKE');
         }
     }
