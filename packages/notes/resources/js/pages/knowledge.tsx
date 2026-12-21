@@ -1,8 +1,10 @@
 import { Head, router } from '@inertiajs/react';
-import { RichTextViewer, emptyRichText, type RichTextValue } from '@kampilo/ui';
+import { ContextHelp, RichTextViewer, SectionHeading, emptyRichText, type RichTextValue } from '@kampilo/ui';
+import { Button } from '@kampilo/ui/components/button';
 import { MultilineField } from '@kampilo/ui/components/multiline-field';
-import { BookOpen, ChevronDown, ChevronRight, Star } from 'lucide-react';
+import { ChevronDown, ChevronRight, Search, Star } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { notesHelp } from './help';
 import { recordDate, type Organisation } from './types';
 
 type Rules = Record<string, number>;
@@ -16,7 +18,7 @@ type State = { items: Item[]; page: Page | null; hits: {id:string; revision:stri
     actor: {level:number; options:Record<string,string>; create:boolean; publish:boolean; archive:boolean} };
 type Payload = Record<string, unknown>;
 type Preview = { count:number; before:Rules[]; after:Rules[]; action:string; position:number; parent:string|null };
-const input = 'min-h-11 w-full rounded-lg border border-input bg-card px-3 text-base';
+const input = 'min-h-11 w-full min-w-0 max-w-full rounded-lg border border-input bg-card px-3 text-base focus-visible:outline-2 focus-visible:outline-ring';
 const button = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50';
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 font-medium text-primary-foreground disabled:opacity-50';
 const levels = ['Geen toegang', 'Lezen', 'Bewerken', 'Beheren'];
@@ -161,7 +163,7 @@ function Workspace({organisation}:{organisation:Organisation}) {
             <div className={'flex items-center rounded-lg '+(page?.id===i.id?'bg-secondary':'hover:bg-muted')}>
                 {children.has(i.id) && <button className="p-2" aria-label={'Subpagina’s van '+i.title} aria-expanded={expanded}
                     onClick={()=>setOpen(expanded?open.filter(k=>k!==i.id):[...open,i.id])}>{expanded?<ChevronDown size={16}/>:<ChevronRight size={16}/>}</button>}
-                <button className="min-h-11 flex-1 p-2 text-left" onClick={()=>select(i.id)}>{i.icon} {i.title} {i.draft && <small>· concept</small>}</button>
+                <button className="min-h-11 min-w-0 flex-1 p-2 text-left" aria-current={page?.id===i.id?'page':undefined} onClick={()=>select(i.id)}>{i.icon} {i.title} {i.draft && <small>· concept</small>}</button>
             </div>{expanded && tree(i.id)}
         </div>;
     });
@@ -178,26 +180,32 @@ function Workspace({organisation}:{organisation:Organisation}) {
     const list=mode==='Favorieten'?listed.filter(i=>i.star):mode==='Recent bekeken'?listed.filter(i=>i.seen).sort((a,b)=>(b.seen??'').localeCompare(a.seen??'')):
         listed.filter(i=>!i.parent || (mode==='Archief' && !item(i.parent)?.archived));
     const show=editor ?? page;
-    return <div className="mx-auto max-w-7xl space-y-4 p-3 [overflow-wrap:anywhere] sm:p-6">
+    return <div className="mx-auto grid w-full min-w-0 max-w-7xl grid-cols-1 content-start gap-3 p-3 sm:gap-4 sm:p-5 [overflow-wrap:anywhere] [html:has(&)]:[scrollbar-gutter:stable]">
         <Head title="Memo · Kennisbank"/>
-        <header className="flex flex-wrap items-center justify-between gap-3">
-            <div><p className="text-sm text-muted-foreground">{organisation.name}</p><h1 className="flex items-center gap-2 text-2xl font-semibold"><BookOpen/> Memo</h1></div>
-            <form role="search" className="flex min-w-0 flex-1 gap-2 sm:max-w-lg" onSubmit={e=>{e.preventDefault();if(discard()){setSource('');void load('',query.trim(),'',query.trim()?'Zoeken':'Start');}}}>
-                <input className={input+' min-w-0'} type="search" maxLength={120} aria-label="Zoek in kennisbank" placeholder="Zoek in titel en tekst" value={query} onChange={e=>setQuery(e.target.value)}/>
-                <button className={button} disabled={busy}>Zoeken</button>
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 lg:grid-cols-[13rem_minmax(0,1fr)_auto] lg:gap-4">
+            <SectionHeading eyebrow={organisation.name} title="Memo" />
+            <div className="flex items-center gap-1 lg:col-start-3 lg:row-start-1">
+                <Button asChild variant="outline" className="min-h-11 px-3"><a href={base+'?status=active'}>Notities</a></Button>
+                <ContextHelp compact topic={notesHelp.knowledge} />
+            </div>
+            <form role="search" className="col-span-full flex w-full min-w-0 gap-2 lg:col-span-1 lg:col-start-2 lg:row-start-1"
+                onSubmit={e=>{e.preventDefault();if(discard()){setSource('');void load('',query.trim(),'',query.trim()?'Zoeken':'Start');}}}>
+                <input id="memo-knowledge-search" className={input+' flex-1'} type="search" maxLength={120} aria-label="Zoek in kennisbank" placeholder="Zoek in titel en tekst" value={query} onChange={e=>setQuery(e.target.value)}/>
+                <Button type="submit" variant="outline" className="min-h-11 shrink-0 whitespace-nowrap px-3" disabled={busy}>
+                    <Search aria-hidden="true" className="hidden sm:block" />Zoeken
+                </Button>
             </form>
-            <a className={button} href={base+'?status=active'}>Notities</a>
-        </header>
+        </div>
         {error && <div role="alert" className="rounded-lg border p-3 text-destructive">{error} <a className="underline" target="_blank" rel="noreferrer" href={home+(page?'/'+page.id:'')}>Actuele versie openen</a></div>}
-        {busy && <p role="status">Even geduld…</p>}
-        {state && actor && <div className="grid gap-4 md:grid-cols-[16rem_minmax(0,1fr)]">
-            <nav aria-label="Kennisbank" className="space-y-2">
-                <div className="flex flex-wrap gap-1 md:grid">{modes.filter(m=>m!=='Archief'||actor.level===3).map(m=>
-                    <button className={'min-h-10 rounded-lg px-3 text-left text-sm '+(mode===m?'bg-primary text-primary-foreground':'hover:bg-muted')} key={m}
+        {busy && <p role="status" className={state?'sr-only':undefined}>Even geduld…</p>}
+        {state && actor && <div className="grid min-w-0 grid-cols-1 items-start gap-3 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-4">
+            <nav aria-label="Kennisbank" className="min-w-0 space-y-1 rounded-xl border border-border-strong bg-card p-1 shadow-xs">
+                <div className="flex flex-wrap gap-1 lg:grid lg:grid-cols-1">{modes.filter(m=>m!=='Archief'||actor.level===3).map(m=>
+                    <button type="button" aria-pressed={mode===m} className="min-h-11 min-w-0 rounded-lg px-2 text-left text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-foreground sm:px-3" key={m}
                         onClick={()=>{if(!busy&&discard()){setSource('');void load('','','',m);}}}>{m}</button>)}</div>
-                <details open={typeof window!=='undefined' && window.innerWidth>=768} className="text-sm"><summary className="cursor-pointer p-2 font-semibold">Pagina’s</summary>{tree(null)}</details>
+                <details open={typeof window!=='undefined' && window.innerWidth>=1024} className="border-t text-sm"><summary className="min-h-11 cursor-pointer px-2 py-3 font-semibold focus-visible:outline-2 focus-visible:outline-ring sm:px-3">Pagina’s</summary>{tree(null)}</details>
             </nav>
-            <main className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-6">
+            <section aria-label="Inhoud van de kennisbank" aria-busy={busy} className="min-w-0 space-y-4 rounded-xl border border-border-strong bg-card p-3 shadow-xs sm:p-5">
                 {source && actor.create && <section className="space-y-2 rounded-lg border p-3"><h2 className="font-semibold">Interne tekst overnemen</h2>
                     <p>Alle redacteurs met toegang tot de gekozen locatie kunnen het concept en de revisies lezen. Controleer de doelgroep vooraf.</p>
                     {picker(2)}{visibility}<button className={button} disabled={busy} onClick={()=>void write('create',{id:crypto.randomUUID(),source,sourceVersion:sourceVersion.current,...firstRules,parent:parent||null})}>Bewust als concept kopiëren</button></section>}
@@ -224,7 +232,7 @@ function Workspace({organisation}:{organisation:Organisation}) {
                     </div>
                     <p className="text-sm text-muted-foreground">{page.archived?'Archief':historic?(historic===page.published?'Gepubliceerd':'Eerdere versie'):page.draft?'Concept':'Gepubliceerd'} · {recordDate(page.date)} · Auteur #{page.author}</p>
                 </>}
-                {editor && !preview && <fieldset className="grid gap-3" disabled={busy}>
+                {editor && !preview && <fieldset className="grid min-w-0 grid-cols-1 gap-3" disabled={busy}>
                     <h2 className="text-xl font-semibold">{creating?'Nieuwe pagina':'Concept bewerken'}</h2>
                     {creating && picker(2)}{creating && visibility}
                     {(['title','icon','owner','labels'] as const).map((field,index)=><label key={field}>{['Titel','Icoon','Verantwoordelijke','Labels'][index]}
@@ -232,7 +240,7 @@ function Workspace({organisation}:{organisation:Organisation}) {
                     <MultilineField richText="standard" id="memo-article" name="article" label="Inhoud" value={editor.article}
                         onChange={article=>setEditor(old=>old?{...old,article}:old)} onValidityChange={setValid} description="Maximaal 50.000 teksttekens binnen de opmaaklimiet."/>
                 </fieldset>}
-                {show && (!editor || preview) && <article className="space-y-4">
+                {show && (!editor || preview) && <article className="min-w-0 space-y-4">
                     <h2 className="text-2xl font-semibold">{show.icon} {show.title}</h2>
                     {show.owner && <p>Verantwoordelijke · {show.owner}</p>}
                     {show.labels && <p className="text-sm text-muted-foreground">{show.labels}</p>}
@@ -275,7 +283,7 @@ function Workspace({organisation}:{organisation:Organisation}) {
                             <button className={button} onClick={()=>{setCheck(undefined);setPanel('');}}>Annuleren</button></section>}
                     </div>}
                 </>}
-            </main>
+            </section>
         </div>}
     </div>;
 }

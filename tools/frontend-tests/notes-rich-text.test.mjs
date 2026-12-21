@@ -555,8 +555,65 @@ test("Memo puts metadata behind a dialog and protects archived and restricted no
   }
 });
 
+const Knowledge = loadSource(path.join(root, "packages/notes/resources/js/pages/knowledge.tsx")).default;
+
+function assertKnowledgeWidth(view) {
+  assert.ok(view.container.firstElementChild.matches(".w-full.min-w-0.max-w-7xl"));
+}
+
+test("Memo knowledge keeps its width across empty tasks and search, and hides the archive when access changes", async (t) => {
+  const base = "/organisations/org-a/notes";
+  const locationDescriptor = Object.getOwnPropertyDescriptor(globalThis, "location");
+  const originalUrl = dom.window.location.href;
+  dom.window.history.replaceState(null, "", base);
+  Object.defineProperty(globalThis, "location", { value: dom.window.location, configurable: true });
+  t.after(() => {
+    if (locationDescriptor) Object.defineProperty(globalThis, "location", locationDescriptor);
+    else delete globalThis.location;
+    dom.window.history.replaceState(null, "", originalUrl);
+  });
+  let level = 3;
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (target, options) => {
+    const url = new URL(target, dom.window.location.href);
+    requests.push([options.method, url.pathname, url.searchParams.get("q")]);
+    return Response.json({ page: null, items: [], hits: [],
+      actor: { level, archive: level === 3, create: false, publish: false, options: {} } });
+  });
+  const view = await mount(Knowledge, { organisation });
+  const task = (label) => [...view.container.querySelectorAll('nav[aria-label="Kennisbank"] button')]
+    .find(button => button.textContent.trim() === label);
+  try {
+    assertKnowledgeWidth(view);
+    assert.ok(task("Archief"));
+    assert.equal(view.container.querySelector('a[href="' + base + '?status=active"]').textContent.trim(), "Notities");
+    for (const label of ["Favorieten", "Recent bekeken"]) {
+      await click(task(label));
+      assert.equal(task(label).getAttribute("aria-pressed"), "true");
+      assertKnowledgeWidth(view);
+    }
+    assert.equal(task("Favorieten").getAttribute("aria-pressed"), "false");
+    const form = view.container.querySelector('form[role="search"]');
+    const input = form.querySelector('input[aria-label="Zoek in kennisbank"]');
+    const submit = form.querySelector("button");
+    assert.equal(submit.textContent.trim(), "Zoeken");
+    assert.ok(submit.matches(".shrink-0.whitespace-nowrap"));
+    await React.act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Bos & veld");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    level = 1;
+    await click(submit);
+    assert.deepEqual(requests.at(-1), ["GET", base + "/pages", "Bos & veld"]);
+    assert.match(view.container.textContent, /Geen gepubliceerde pagina/);
+    assert.equal(task("Archief"), undefined);
+    assertKnowledgeWidth(view);
+  } finally {
+    await view.dispose();
+  }
+});
+
 test("Memo knowledge edits the actual article, keeps unsaved content on conflict and clears revoked pages", async () => {
-  const Knowledge = loadSource(path.join(root, "packages/notes/resources/js/pages/knowledge.tsx")).default;
   const previous = globalThis.fetch;
   const locationDescriptor = Object.getOwnPropertyDescriptor(globalThis, "location");
   const url = "/organisations/org-a/notes/knowledge/page-a";
@@ -588,6 +645,7 @@ test("Memo knowledge edits the actual article, keeps unsaved content on conflict
     assert.match(view.container.textContent, /De vaatwasser/);
     assert.doesNotMatch(view.container.textContent, /Publiceren|Wie heeft toegang/);
     await click("Bewerken");
+    assertKnowledgeWidth(view);
     await React.act(async () => view.editor().commands.setContent("<h2>Werkwijze</h2><p>Nieuwe instructie</p>"));
     await click("Voorbeeld bekijken");
     assert.match(view.container.textContent, /Nieuwe instructie/);

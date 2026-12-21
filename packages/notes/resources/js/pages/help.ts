@@ -1,6 +1,18 @@
 import type { HelpTopic } from '@kampilo/ui';
 
-export const notesHelp: Record<'list' | 'detail' | 'create' | 'edit', HelpTopic> = {
+export const notesHelp: Record<'knowledge' | 'list' | 'detail' | 'create' | 'edit', HelpTopic> = {
+    knowledge: {
+        title: 'Je weg vinden in de kennisbank',
+        description: 'In Memo vind je de kennisbank en je bestaande notities.',
+        steps: [
+            'Zoek op een woord uit de titel of tekst en druk op Enter of op Zoeken.',
+            'Kies Favorieten of Recent bekeken om een pagina terug te vinden.',
+            'Open Pagina’s voor de indeling en de subpagina’s. Op een smal scherm staat de navigatie boven de inhoud.',
+            'Via Notities ga je naar de notitielijst. Kies daar Kennisbank openen om terug te keren.',
+        ],
+        access: 'Je ziet alleen pagina’s waarvoor je toegang hebt. Bewerken, publiceren en toegang beheren hebben elk een eigen recht.',
+        limitations: ['Zoeken doorzoekt gepubliceerde pagina’s. Sla een concept op voordat je het verlaat.'],
+    },
     list: {
         title: 'Notities zoeken en bekijken',
         description: 'Kies Actieve notities of Archief. Je ziet de notities van de organisatie bovenaan.',
