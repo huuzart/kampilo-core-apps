@@ -12,7 +12,7 @@ const expectedApps = [
   },
   {
     "id": "kampilo.notes",
-    "version": "0.1.2"
+    "version": "0.2.0"
   },
   {
     "id": "kampilo.projects",
@@ -23,6 +23,7 @@ const expectedPages = {
   "notes": [
     "form.tsx",
     "index.tsx",
+    "knowledge.tsx",
     "show.tsx"
   ],
   "projects": [
