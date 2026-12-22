@@ -8,6 +8,7 @@ use Kampilo\Contracts\PermissionRegistry;
 use Kampilo\Contracts\ProjectAuthorization;
 use Kampilo\Contracts\ProjectCrew;
 use Kampilo\Contracts\ProjectDirectory;
+use Kampilo\Contracts\ProjectLinkOptions;
 use Kampilo\Contracts\ProjectPanelRegistry;
 use Kampilo\Contracts\ProjectRoleAssignments;
 use Kampilo\Contracts\ProjectWorkspace;
@@ -20,6 +21,7 @@ final class ProjectsServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(ProjectDirectory::class, ProjectRecords::class);
+        $this->app->bind(ProjectLinkOptions::class, ProjectRecords::class);
         $this->app->bind(ProjectCrew::class, Crew::class);
         $this->app->bind(ProjectAuthorization::class, ProjectRoles::class);
         $this->app->bind(ProjectRoleAssignments::class, ProjectRoles::class);

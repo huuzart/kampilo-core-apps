@@ -14,10 +14,11 @@ use Kampilo\Contracts\ExecutionContext;
 use Kampilo\Contracts\MutationRecorder;
 use Kampilo\Contracts\ProjectDatesChanged;
 use Kampilo\Contracts\ProjectDirectory;
+use Kampilo\Contracts\ProjectLinkOptions;
 use Kampilo\Contracts\ProjectRef;
 use stdClass;
 
-final class ProjectRecords implements ProjectDirectory
+final class ProjectRecords implements ProjectDirectory, ProjectLinkOptions
 {
     public const APP = 'kampilo.projects';
 
@@ -63,6 +64,22 @@ final class ProjectRecords implements ProjectDirectory
         $row = $this->project($context, $id);
 
         return new ProjectRef($row->public_id, $context->organisationId, $row->name, $row->archived_at !== null, $row->starts_on, $row->ends_on);
+    }
+
+    /** @return list<array{id:string,name:string,active:bool,archived:bool}> */
+    public function forLinks(ExecutionContext $context): array
+    {
+        $this->authorize($context);
+
+        return array_values($this->projects($context)
+            ->select(['p.public_id', 'p.name', 'p.status', 'p.archived_at'])
+            ->orderBy('p.name')->orderBy('p.public_id')->get()
+            ->map(static fn (stdClass $row): array => [
+                'id' => $row->public_id,
+                'name' => $row->name,
+                'active' => $row->status === 'active' && $row->archived_at === null,
+                'archived' => $row->archived_at !== null,
+            ])->all());
     }
 
     /** @return list<array<string,mixed>> */

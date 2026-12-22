@@ -2,6 +2,7 @@
 
 namespace Tests\Projects\Feature;
 
+use App\Apps\InstalledApps;
 use App\Models\CoreAccessToken;
 use App\Models\Membership;
 use App\Models\Organisation;
@@ -13,7 +14,12 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Kampilo\Contracts\ExecutionContext;
 use Kampilo\Contracts\ProjectDirectory;
+use Kampilo\Contracts\ProjectLinkOptions;
+use Kampilo\Contracts\ProjectPanelRegistry;
+use Kampilo\Contracts\ProjectRef;
+use Kampilo\Contracts\RichText\RichTextDocument;
 use Kampilo\Projects\ProjectRecords;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 final class ProjectWorkflowTest extends TestCase
@@ -77,6 +83,109 @@ final class ProjectWorkflowTest extends TestCase
         $this->assertSame($this->organisation->id, $reference->organisationId);
         $this->assertSame($id, $reference->id);
         $this->assertFalse($reference->archived);
+    }
+
+    public function test_link_options_include_all_statuses_beyond_the_first_page_and_only_this_organisations_public_fields(): void
+    {
+        $records = app(ProjectRecords::class);
+        $context = $this->context($this->manager, $this->organisation);
+        $type = $records->saveType($context, ['name' => 'Kamp', 'app_ids' => []]);
+        $expected = [];
+        for ($i = 1; $i <= 27; $i++) {
+            $name = sprintf('Kamp %02d', $i);
+            $status = ProjectRecords::STATUSES[($i - 1) % count(ProjectRecords::STATUSES)];
+            $id = $records->create($context, [
+                'status' => $status, 'notes' => 'Geen onderdeel van de keuzelijst',
+            ] + $this->payload($type, $name));
+            $archived = $status === 'active' && $i <= count(ProjectRecords::STATUSES);
+            if ($archived) {
+                $records->setArchived($context, $id, 1, true);
+            }
+            $expected[] = ['id' => $id, 'name' => $name, 'active' => $status === 'active' && ! $archived, 'archived' => $archived];
+        }
+        $other = $this->tenant('Andere vereniging');
+        $this->grant($this->manager, $other, [ProjectRecords::READ, ProjectRecords::MANAGE, ProjectRecords::MANAGE_TYPES]);
+        $otherContext = $this->context($this->manager, $other);
+        $otherType = $records->saveType($otherContext, ['name' => 'Kamp', 'app_ids' => []]);
+        $records->create($otherContext, $this->payload($otherType, 'Verborgen project'));
+
+        $reader = User::factory()->create();
+        $this->grant($reader, $this->organisation, [ProjectRecords::READ]);
+        $this->grant($reader, $other, [ProjectRecords::READ]);
+        $options = app(ProjectLinkOptions::class);
+        $this->assertSame($expected, $options->forLinks($this->context($reader, $this->organisation)));
+        $this->assertSame(['Verborgen project'], array_column($options->forLinks($this->context($reader, $other)), 'name'));
+    }
+
+    public function test_project_link_options_require_current_kompas_read_access(): void
+    {
+        $user = User::factory()->create();
+        $this->grant($user, $this->organisation, [ProjectRecords::MANAGE]);
+        $this->expectException(HttpException::class);
+        app(ProjectLinkOptions::class)->forLinks($this->context($user, $this->organisation));
+    }
+
+    public function test_project_detail_opens_memo_for_a_reader_of_both_apps_and_preserves_the_page_link_after_archiving(): void
+    {
+        $records = app(ProjectRecords::class);
+        $context = $this->context($this->manager, $this->organisation);
+        $type = $records->saveType($context, ['name' => 'Kamp', 'app_ids' => []]);
+        $project = $records->create($context, $this->payload($type, 'Winterkamp'));
+        $detail = $this->web().'/'.$project;
+        $this->actingAs($this->manager)->get($detail)->assertInertia(fn (Assert $page) => $page->has('projectPanels', 0));
+        if (! app(InstalledApps::class)->has('kampilo.notes')) {
+            return;
+        }
+
+        $org = $this->organisation->id;
+        $forMemo = ['organisation_id' => $org, 'app_id' => 'kampilo.notes', 'created_at' => now(), 'updated_at' => now()];
+        DB::table('organisation_apps')->insert($forMemo + ['enabled' => true, 'version' => 1]);
+        DB::table('organisation_entitlements')->insert($forMemo + ['status' => 'active', 'source' => 'test_fixture', 'valid_until' => now()->addDay()]);
+        $this->get($detail)->assertInertia(fn (Assert $page) => $page->has('projectPanels', 0));
+
+        $editor = User::factory()->create();
+        $this->grant($editor, $this->organisation, [
+            ProjectRecords::READ, 'notes.records.read', 'notes.records.create', 'notes.records.update',
+            'notes.records.pages.edit', 'notes.records.pages.publish',
+        ]);
+        $reader = User::factory()->create();
+        $this->grant($reader, $this->organisation, [ProjectRecords::READ, 'notes.records.read']);
+        $memo = '/organisations/'.$org.'/notes';
+        $pages = $memo.'/pages';
+        $id = (string) Str::uuid();
+        $this->actingAs($editor)->postJson($pages, [
+            'action' => 'create', 'id' => $id, 'title' => 'Kampafspraken', 'projectId' => $project,
+            'article' => RichTextDocument::fromPlainText('De slaapzalen zijn boven.', 'standard')->toEnvelope(),
+        ])->assertOk()->assertJsonPath('version', 1);
+        $this->actingAs($reader)->getJson($pages.'?id='.$id)->assertNotFound();
+        $this->actingAs($editor)->postJson($pages, ['action' => 'publish', 'id' => $id], ['If-Match' => '"1"'])->assertOk();
+
+        $panels = $this->actingAs($reader)->get($detail)->assertOk()->inertiaProps()['projectPanels'];
+        $this->assertSame([['title' => 'Memo openen', 'href' => $memo.'/knowledge?project='.$project, 'items' => [], 'linkOnly' => true]], $panels);
+        $this->get($panels[0]['href'])->assertInertia(fn (Assert $page) => $page->component('notes/index')->where('organisation.id', $org));
+        $this->getJson($pages.'?id='.$id.'&q=Kampafspraken')->assertOk()
+            ->assertJsonPath('projects.0.id', $project)->assertJsonPath('projects.0.active', true)
+            ->assertJsonPath('items.0.projectId', $project)->assertJsonPath('page.projectId', $project)
+            ->assertJsonPath('hits.0.projectId', $project)->assertJsonPath('page.title', 'Kampafspraken');
+        $this->get($detail.'/apps')->assertInertia(fn (Assert $page) => $page->has('projectPanels', 0));
+
+        $memoOnly = User::factory()->create();
+        $this->grant($memoOnly, $this->organisation, ['notes.records.read']);
+        $this->actingAs($memoOnly)->getJson($pages.'?id='.$id.'&q=Kampafspraken')->assertOk()
+            ->assertJsonPath('page.title', 'Kampafspraken')->assertJsonMissingPath('projects')
+            ->assertJsonMissingPath('page.projectId')->assertJsonMissingPath('items.0.projectId')
+            ->assertJsonMissingPath('hits.0.projectId')->assertDontSee($project);
+        $this->assertSame([], app(ProjectPanelRegistry::class)->forProject(
+            $this->context($memoOnly, $this->organisation), $records->find($context, $project),
+        ));
+        $records->setArchived($context, $project, 1, true);
+        $this->assertSame($panels, $this->actingAs($reader)->get($detail)->assertOk()->inertiaProps()['projectPanels']);
+        $this->getJson($pages.'?id='.$id)->assertOk()->assertJsonPath('projects.0.archived', true)
+            ->assertJsonPath('projects.0.active', false)->assertJsonPath('page.projectId', $project);
+        $foreign = new ProjectRef($project, (string) Str::uuid(), 'Andere vereniging', false);
+        $this->assertSame([], app(ProjectPanelRegistry::class)->forProject($this->context($reader, $this->organisation), $foreign));
+        DB::table('organisation_apps')->where('organisation_id', $org)->where('app_id', 'kampilo.notes')->update(['enabled' => false]);
+        $this->get($detail)->assertInertia(fn (Assert $page) => $page->has('projectPanels', 0));
     }
 
     public function test_api_uses_same_storage_and_rejects_stale_invalid_and_foreign_updates(): void

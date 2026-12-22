@@ -11,7 +11,7 @@ use Kampilo\Contracts\RichText\RichTextFailure;
 
 final class Knowledge
 {
-    public function __construct(private PageAccess $access, private MutationRecorder $audit) {}
+    public function __construct(private PageAccess $access, private MutationRecorder $audit, private RevisionProjects $projects) {}
 
     private function pages(ExecutionContext $c)
     {
@@ -62,9 +62,22 @@ final class Knowledge
                 'star' => (bool) ($marks[$key]->star ?? false), 'seen' => $marks[$key]->seen ?? null];
         }
         abort_if($id !== null && !isset($items[$id]), 404);
+        $options = $this->projects->options($c);
+        $visibleRevisions = array_values($selected);
+        if ($query !== '') {
+            foreach ($items as $key => $item) {
+                if ($item['live'] && !$item['archived']) {
+                    $visibleRevisions[] = $tree[$key]->published;
+                }
+            }
+        }
+        $links = $this->projects->visible($c, $options, $visibleRevisions);
         foreach (array_chunk($selected, 400, true) as $chunk) {
             foreach ($this->revisions($c)->whereIn('id', array_values($chunk))->get(['id','page','title','icon','created_at']) as $row) {
                 if (($chunk[$row->page] ?? null) === $row->id) {
+                    if (isset($links[$row->page][$row->id])) {
+                        $items[$row->page]['projectId'] = $links[$row->page][$row->id];
+                    }
                     $items[$row->page] += ['title' => $row->title, 'icon' => $row->icon, 'date' => $row->created_at];
                 }
             }
@@ -85,6 +98,7 @@ final class Knowledge
                     $offset = mb_stripos($r->plaintext, $query);
                     if ($title || $offset !== false) {
                         $hits[] = ['id' => $r->page, 'revision' => $items[$r->page]['draft'] ? $r->id : null, 'title' => $r->title, 'date' => $r->created_at,
+                            ...(isset($links[$r->page][$r->id]) ? ['projectId' => $links[$r->page][$r->id]] : []),
                             'rank' => $title ? 0 : 1, 'snippet' => mb_substr($r->plaintext, max(0, (int) $offset - 45), 150)];
                     }
                 }
@@ -101,6 +115,13 @@ final class Knowledge
             $row = (clone $revisions)->where('id', $revision)->first();
             abort_unless($row, 404);
             $detail = $this->content($row) + $items[$id];
+            if ($revision !== $selected[$id]) {
+                unset($detail['projectId']);
+                $historic = $this->projects->visible($c, $options, [$revision]);
+                if (isset($historic[$id][$revision])) {
+                    $detail['projectId'] = $historic[$id][$revision];
+                }
+            }
             $detail['version'] = $level >= 2 ? $p->version : $row->version;
             if ($level >= 2) {
                 $detail['history'] = $revisions->orderByDesc('version')->get(['id','version','actor','created_at','title'])->all();
@@ -113,7 +134,8 @@ final class Knowledge
             }
         }
         unset($actor['groups']);
-        return ['items' => array_values($items), 'page' => $detail, 'actor' => $actor, 'hits' => $hits];
+        return ['items' => array_values($items), 'page' => $detail, 'actor' => $actor, 'hits' => $hits]
+            + ($options === null ? [] : ['projects' => array_values($options)]);
     }
 
     private function revision(ExecutionContext $c, object $p, array $data): string
@@ -145,6 +167,7 @@ final class Knowledge
             $actor = $this->access->actor($c);
             $tree = $this->tree($c);
             $action = $data['action'];
+            abort_if(array_key_exists('projectId', $data) && !in_array($action, ['create', 'save'], true), 422);
             $id = $data['id'];
             $parent = $data['parent'] ?? null;
             $new = $action === 'create';
@@ -178,6 +201,7 @@ final class Knowledge
             $p->version++;
             $fields = ['version'];
             if (in_array($action, ['create','save','revert'], true)) {
+                $linkInput = $data;
                 if ($action === 'revert') {
                     $row = $this->revisions($c)->where('page', $id)->where('id', $data['revision'] ?? null)->first();
                     abort_unless($row, 404);
@@ -187,7 +211,9 @@ final class Knowledge
                     $this->pages($c)->insert([...((array) $p), 'rules' => json_encode($p->rules, JSON_THROW_ON_ERROR)]);
                     $this->audit->record($c, 'notes.pages.create', $id, 1, ['page','rules']);
                 }
-                $p->draft = $this->revision($c, $p, $data);
+                $revision = $this->revision($c, $p, $data);
+                $this->projects->attach($c, $p, $revision, $linkInput);
+                $p->draft = $revision;
                 $fields[] = 'draft';
             } elseif ($action === 'publish') {
                 abort_unless($actor['publish'], 403);

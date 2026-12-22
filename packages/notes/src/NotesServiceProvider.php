@@ -9,6 +9,7 @@ use Kampilo\Contracts\NotificationDefinition;
 use Kampilo\Contracts\NotificationRegistry;
 use Kampilo\Contracts\PermissionDefinition;
 use Kampilo\Contracts\PermissionRegistry;
+use Kampilo\Contracts\ProjectPanelRegistry;
 use Kampilo\Contracts\RolePresetDefinition;
 use Kampilo\Contracts\RolePresetRegistry;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -45,6 +46,9 @@ final class NotesServiceProvider extends ServiceProvider
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         $this->loadRoutesFrom(__DIR__.'/../routes/web.php');
         $this->loadRoutesFrom(__DIR__.'/../routes/api.php');
+        if ($this->app->bound(ProjectPanelRegistry::class)) {
+            $this->app->make(ProjectPanelRegistry::class)->register($this->app->make(MemoProjectLink::class));
+        }
         $notifications->register(new NotificationDefinition(
             type: 'notes.record.created', appId: NotesRecords::APP, category: 'notes',
             title: 'Memo bijgewerkt', message: 'Open Kampilo om naar Memo te gaan.',

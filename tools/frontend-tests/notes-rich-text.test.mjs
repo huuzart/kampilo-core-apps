@@ -112,10 +112,11 @@ const page = {
   article: plainTextToRichText("De vaatwasser"), date: "2026-10-12T10:00:00Z",
 };
 
-function state(selected = null, level = selected?.level ?? 2) {
+function state(selected = null, level = selected?.level ?? 2, extra = {}) {
   return Response.json({
     page: selected, items: selected ? [selected] : [], hits: [],
     actor: { level, archive: level === 3, create: level >= 2, publish: level === 3, options: {} },
+    ...extra,
   });
 }
 
@@ -288,6 +289,7 @@ test("Memo creates a page using the shared compact editor, keyboard formatting a
   assert.equal(richTextToPlainText(data.article), "Welkom é\n二");
   assert.equal(data.source, undefined);
   assert.equal(data.sourceVersion, undefined);
+  assert.equal(Object.hasOwn(data, "projectId"), false);
   assert.equal(location.pathname, home + "/" + data.id);
   assert.equal(view.container.querySelector("article strong").textContent, "Welkom");
 });
@@ -331,6 +333,7 @@ test("Memo preserves a conflicting draft and clears the editor and page when acc
   assert.equal(headers["If-Match"], '"3"');
   assert.equal(data.action, "save");
   assert.equal(data.id, page.id);
+  assert.equal(Object.hasOwn(data, "projectId"), false);
   assert.equal(richTextToPlainText(data.article), "Werkwijze\nNieuwe instructie");
   assert.match(view.container.textContent, /versie is gewijzigd/);
   assert.match(view.editor().getText(), /Nieuwe instructie/);
@@ -366,4 +369,180 @@ test("Memo drops a dirty draft on organisation change and saves only to the new 
   assert.equal(data.id, otherPage.id);
   assert.equal(headers["If-Match"], '"9"');
   assert.doesNotMatch(JSON.stringify(data), /Privé A|Afwas|De vaatwasser/);
+});
+
+const summer = { id: "10000000-0000-4000-8000-000000000001", name: "Zomerkamp", active: true, archived: false };
+const winter = { id: "10000000-0000-4000-8000-000000000002", name: "Winterkamp", active: false, archived: false };
+const past = { id: "10000000-0000-4000-8000-000000000003", name: "Vorig kamp", active: false, archived: true };
+const projects = [summer, winter, past];
+
+async function closeDetails(view) {
+  const dialog = document.querySelector('[role="dialog"]');
+  assert.ok(dialog);
+  await React.act(async () => {
+    dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  });
+  await React.act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+  assert.equal(document.querySelector('[role="dialog"]'), null);
+  assert.equal(document.activeElement, view.button("Gegevens"));
+}
+
+async function chooseProject(view, value) {
+  const select = document.querySelector("#memo-project");
+  await React.act(async () => {
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  assert.equal(select.value, value);
+  await closeDetails(view);
+}
+
+test("Memo filters the tree and each task across all active projects, keeping children of excluded parents", async (t) => {
+  const camp = { ...summer, id: "10000000-0000-4000-8000-000000000004", name: "Weekend" };
+  const items = [
+    { ...page, title: "Andere ouder", projectId: winter.id, star: true, seen: page.date },
+    { ...page, id: "child", title: "Los kind", projectId: summer.id, parent: page.id, star: true },
+    { ...page, id: "second", title: "Tweede kamp", projectId: camp.id, seen: page.date },
+    { ...page, id: "loose", title: "Zonder koppeling" },
+    { ...page, id: "old", title: "Eerder plan", archived: true, projectId: summer.id },
+    { ...page, id: "other", title: "Oude brief", archived: true, projectId: past.id },
+  ];
+  const view = await mount(t, home, () => state(null, 3, { items, projects: [...projects, camp] }));
+  assert.equal(view.button("Toon alles").getAttribute("aria-pressed"), "true");
+  assert.match(pageContent(view), /Zonder koppeling/);
+  const projectFilter = view.container.querySelector("#memo-project-filter");
+  assert.deepEqual([...projectFilter.options].map((o) => o.value), ["", summer.id, camp.id]);
+  for (const [project, visible, hidden] of [[summer, /Los kind/, /Tweede kamp/], [camp, /Tweede kamp/, /Los kind/]]) {
+    await React.act(async () => {
+      projectFilter.value = project.id;
+      projectFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    assert.equal(location.search, "?project=" + project.id);
+    assert.equal(projectFilter.selectedOptions[0].textContent, project.name);
+    assert.match(pageContent(view), visible);
+    assert.doesNotMatch(view.container.querySelector("nav").textContent, hidden);
+    assert.match(view.container.textContent, /1 van 4 pagina’s in de kennisbank/);
+  }
+  await view.click("Actieve projecten");
+  assert.equal(location.search, "?projects=active");
+  assert.equal(view.button("Actieve projecten").getAttribute("aria-pressed"), "true");
+  assert.equal(view.requests.length, 1);
+  assert.match(view.container.textContent, /2 van 4 pagina’s in de kennisbank/);
+  assert.match(view.container.querySelector("nav").textContent, /Los kind/);
+  assert.match(pageContent(view), /Los kind/);
+  assert.match(pageContent(view), /Tweede kamp/);
+  assert.doesNotMatch(view.container.textContent, /Andere ouder|Zonder koppeling|Oude brief/);
+  await view.click("Favorieten");
+  assert.match(view.container.textContent, /1 van 2 favoriete pagina’s/);
+  assert.match(pageContent(view), /Los kind/);
+  assert.doesNotMatch(pageContent(view), /Tweede kamp/);
+  await view.click("Recent bekeken");
+  assert.match(view.container.textContent, /1 van 2 recent bekeken pagina’s/);
+  assert.match(pageContent(view), /Tweede kamp/);
+  await view.click("Archief");
+  assert.match(view.container.textContent, /1 van 2 pagina’s in het archief/);
+  assert.match(pageContent(view), /Eerder plan/);
+  assert.doesNotMatch(view.container.textContent, /Oude brief|Los kind/);
+  await view.click("Toon alles");
+  assert.match(pageContent(view), /Oude brief/);
+  assertKnowledgeWidth(view);
+});
+
+test("A Kompas link keeps an inactive project and search context across published revisions, reload and return", async (t) => {
+  const draft = { ...page, title: "Zomerconcept", projectId: summer.id, draft: true };
+  const published = { ...page, title: "Wintermenu", projectId: winter.id, published: "published" };
+  const hits = [
+    { ...published, snippet: "Warme soep", revision: "published" },
+    { ...page, id: "other", snippet: "Andere soep", revision: null, projectId: summer.id },
+  ];
+  const view = await mount(t, home + "?project=" + winter.id, ({ url }) =>
+    state(url.searchParams.has("id") ? published : null, 2, { projects, items: [draft], hits }),
+  );
+  assert.equal(view.container.querySelector("#memo-project-filter").value, winter.id);
+  assert.doesNotMatch(view.container.textContent, /Zomerconcept/);
+  await view.type('input[type="search"]', "soep");
+  await view.click("Zoeken");
+  assert.match(view.container.textContent, /1 van 2 zoekresultaten/);
+  assert.match(pageContent(view), /Warme soep/);
+  assert.doesNotMatch(view.container.textContent, /Andere soep|Zomerconcept/);
+  await React.act(async () => view.container.querySelector("section button strong").click());
+  const detail = home + "/page-a?project=" + winter.id + "&q=soep&revision=published";
+  assert.equal(location.pathname + location.search, detail);
+  assert.equal(view.container.querySelector("article a").getAttribute("href"), "/organisations/org-a/projects/" + winter.id);
+  await view.render(detail, { ...organisation, id: "org-b" });
+  await view.render(detail, organisation);
+  assert.equal(location.pathname + location.search, detail);
+  assert.equal(view.requests.filter(({ method }) => method === "GET").at(-1).url.searchParams.get("revision"), "published");
+  await view.click("Terug naar zoekresultaten");
+  assert.equal(location.search, "?project=" + winter.id + "&q=soep");
+  assert.equal(view.container.querySelector('input[type="search"]').value, "soep");
+  await view.click("Toon alles");
+  assert.equal(location.search, "?q=soep");
+  assert.match(pageContent(view), /Andere soep/);
+});
+
+test("Unknown project links never fall back to another page or mark it as seen", async (t) => {
+  const view = await mount(t, home + "/page-a?project=unknown", () =>
+    state({ ...page, projectId: summer.id }, 2, { projects }),
+  );
+  assert.match(view.container.textContent, /Dit project is niet beschikbaar/);
+  assert.doesNotMatch(view.container.textContent, /Afwas|De vaatwasser/);
+  assert.equal(view.container.querySelector("article"), null);
+  assert.equal(view.requests.length, 1);
+  await view.click("Toon alles");
+  assert.equal(location.search, "");
+  assert.match(pageContent(view), /Afwas/);
+});
+
+test("Memo only attaches a project chosen in Gegevens and protects unsaved content while filtering", async (t) => {
+  const view = await mount(t, home, ({ data }) =>
+    data ? Response.json({}, { status: 422 }) : state(null, 2, { projects }),
+  );
+  await view.click("Eerste pagina maken");
+  await view.type("fieldset input", "Keukenplan");
+  await view.click("Gegevens");
+  assert.deepEqual([...document.querySelectorAll("#memo-project option")].map((o) => o.value), ["", summer.id, winter.id]);
+  await chooseProject(view, winter.id);
+  assert.equal(view.button("Actieve projecten").disabled, true);
+  await view.click("Actieve projecten");
+  assert.equal(view.requests.length, 1);
+  await view.click("Voorbeeld bekijken");
+  assert.match(pageContent(view), /Project · Winterkamp/);
+  await view.click("Verder bewerken");
+  await view.click("Concept opslaan");
+  assert.equal(view.requests.at(-1).data.action, "create");
+  assert.equal(view.requests.at(-1).data.projectId, winter.id);
+  await view.click("Gegevens");
+  assert.equal(document.querySelector("#memo-project").value, winter.id);
+  await closeDetails(view);
+});
+
+test("Memo omits an unchanged archived link and sends explicit null only on removal", async (t) => {
+  const view = await mount(t, home + "/page-a", ({ data }) =>
+    data ? Response.json({}, { status: 412 }) : state({ ...page, projectId: past.id }, 2, { projects }),
+  );
+  await view.click("Bewerken");
+  await view.click("Concept opslaan");
+  assert.equal(Object.hasOwn(view.requests.at(-1).data, "projectId"), false);
+  await view.click("Gegevens");
+  assert.equal(document.querySelector("#memo-project").value, past.id);
+  assert.match(document.querySelector("#memo-project").selectedOptions[0].textContent, /gearchiveerd/);
+  await chooseProject(view, "");
+  await view.click("Concept opslaan");
+  assert.equal(view.requests.at(-1).data.action, "save");
+  assert.equal(view.requests.at(-1).data.projectId, null);
+});
+
+test("Without Kompas access Memo neither displays nor overwrites a project", async (t) => {
+  const view = await mount(t, home + "/page-a", ({ data }) =>
+    data ? Response.json({}, { status: 412 }) : state(page),
+  );
+  assert.equal(view.button("Actieve projecten"), undefined);
+  assert.equal(view.container.querySelector("article a"), null);
+  await view.click("Bewerken");
+  await view.click("Gegevens");
+  assert.equal(document.querySelector("#memo-project"), null);
+  await closeDetails(view);
+  await view.click("Concept opslaan");
+  assert.equal(Object.hasOwn(view.requests.at(-1).data, "projectId"), false);
 });

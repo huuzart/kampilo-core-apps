@@ -837,6 +837,11 @@
                                         "type": "string",
                                         "format": "uuid"
                                     },
+                                    "projectId": {
+                                        "type": ["string", "null"],
+                                        "format": "uuid",
+                                        "description": "Optional on create and save. Omit to keep the current link or send null to remove it. Only readable projects in this organisation are accepted. Archived projects cannot be newly linked."
+                                    },
                                     "article": {
                                         "type": "object"
                                     },

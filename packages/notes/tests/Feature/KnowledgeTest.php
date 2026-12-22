@@ -7,6 +7,8 @@ require_once __DIR__.'/../Support/NotesFixtures.php';
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Kampilo\Contracts\ExecutionContext;
+use Kampilo\Contracts\ProjectLinkOptions;
 use Kampilo\Contracts\RichText\RichTextDocument;
 use Kampilo\Notes\Knowledge;
 use Kampilo\Notes\PageAccess;
@@ -40,6 +42,92 @@ final class KnowledgeTest extends TestCase
     private function document(string $title): array
     {
         return ['title' => $title, 'article' => RichTextDocument::fromPlainText(str_repeat('é', 6000).' vaatwasser', 'standard')->toEnvelope()];
+    }
+
+    private function projectChoices(): ProjectLinkOptions
+    {
+        $choices = new class($this->a->id) implements ProjectLinkOptions {
+            public bool $allowed = true;
+            public array $items;
+
+            public function __construct(private string $organisation)
+            {
+                $this->items = [
+                    ['id' => (string) Str::uuid(), 'name' => 'Zomerkamp', 'active' => true, 'archived' => false],
+                    ['id' => (string) Str::uuid(), 'name' => 'Winterkamp', 'active' => false, 'archived' => false],
+                    ['id' => (string) Str::uuid(), 'name' => 'Archief', 'active' => false, 'archived' => true],
+                ];
+            }
+
+            public function forLinks(ExecutionContext $context): array
+            {
+                abort_unless($this->allowed && $context->organisationId === $this->organisation && $context->credentialId === null, 403);
+                return $this->items;
+            }
+        };
+        $this->app->instance(ProjectLinkOptions::class, $choices);
+
+        return $choices;
+    }
+
+    public function test_links_follow_each_revision_and_search_uses_the_published_project(): void
+    {
+        [$first, $next] = array_column($this->projectChoices()->items, 'id');
+        $this->change('create', 0, ['projectId' => $first] + $this->document('Afwas'));
+        $this->change('publish', 1);
+        $this->change('save', 2, ['projectId' => $next] + $this->document('Opruimen'));
+        $query = ['id' => $this->id, 'q' => 'vaatwasser'];
+        $read = $this->book->read($this->notesContext($this->reader), $query);
+        $edit = $this->book->read($this->notesContext(), $query);
+        $this->assertSame($first, $read['page']['projectId']);
+        $this->assertSame($first, $read['items'][0]['projectId']);
+        $this->assertSame($next, $edit['page']['projectId']);
+        $this->assertSame($next, $edit['items'][0]['projectId']);
+        $this->assertSame($first, $edit['hits'][0]['projectId']);
+        $historic = ['revision' => $edit['hits'][0]['revision']];
+        $this->assertSame($first, $this->book->read($this->notesContext(), $query + $historic)['page']['projectId']);
+        $this->change('revert', 3, $historic);
+        $this->assertSame($first, $this->book->read($this->notesContext(), $query)['page']['projectId']);
+        $this->change('save', 4, ['projectId' => null] + $this->document('Afwas'));
+        $this->assertArrayNotHasKey('projectId', $this->book->read($this->notesContext(), $query)['page']);
+        $this->change('publish', 5);
+        $unlinked = $this->book->read($this->notesContext($this->reader), $query);
+        $this->assertArrayNotHasKey('projectId', $unlinked['hits'][0]);
+        $this->assertArrayNotHasKey('projectId', $unlinked['page']);
+        $this->assertDatabaseCount('notes_revision_projects', 3);
+    }
+
+    public function test_hidden_links_survive_text_edits_and_cannot_be_removed_without_access(): void
+    {
+        $choices = $this->projectChoices();
+        $project = $choices->items[0]['id'];
+        $this->change('create', 0, ['projectId' => $project] + $this->document('Afwas'));
+        $this->change('publish', 1);
+        $url = $this->notesWeb().'/pages';
+        [$token] = $this->notesToken();
+        $this->withToken($token)->getJson($this->notesApi().'/pages?q=vaatwasser')
+            ->assertOk()->assertJsonMissingPath('projects')->assertDontSee($project);
+        $choices->allowed = false;
+        $this->actingAs($this->admin)->getJson($url.'?id='.$this->id.'&q=vaatwasser')
+            ->assertOk()->assertJsonMissingPath('projects')->assertDontSee($project)->assertDontSee('Zomerkamp');
+        $this->withHeader('If-Match', '"2"')->postJson($url,
+            ['action' => 'save', 'id' => $this->id, 'projectId' => null] + $this->document('Opruimen'))->assertForbidden();
+        $this->change('save', 2, $this->document('Opruimen'));
+        $choices->allowed = true;
+        $this->assertSame($project, $this->book->read($this->notesContext(), ['id' => $this->id])['page']['projectId']);
+        $this->assertDatabaseCount('notes_revision_projects', 2);
+    }
+
+    public function test_unknown_and_archived_projects_cannot_be_attached_even_by_memo_admins(): void
+    {
+        $choices = $this->projectChoices();
+        foreach ([(string) Str::uuid(), $choices->items[2]['id'], 'invalid'] as $id) {
+            $this->actingAs($this->admin)->postJson($this->notesWeb().'/pages',
+                ['action' => 'create', 'id' => $this->id, 'projectId' => $id] + $this->document('Afwas'))->assertUnprocessable();
+        }
+        $this->assertDatabaseCount('notes_pages', 0);
+        $this->assertDatabaseCount('notes_revisions', 0);
+        $this->assertDatabaseCount('notes_revision_projects', 0);
     }
 
     public function test_interne_tekst_en_concept_blijven_afgeschermd_op_web_en_api(): void

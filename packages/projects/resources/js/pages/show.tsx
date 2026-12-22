@@ -18,7 +18,7 @@ import {
 type Props = ScreenProps & {
     project: ProjectDetail;
     tab: 'overview' | 'apps';
-    projectPanels?: { title: string; href: string; items: string[] }[];
+    projectPanels?: { title: string; href: string; items: string[]; linkOnly?: true }[];
 };
 
 function ProjectDetailPage({
@@ -33,6 +33,9 @@ function ProjectDetailPage({
     const base = pathFor(organisation);
     const href = `${base}/${project.public_id}`;
     const canEdit = permissions.manage && !project.archived;
+    const overviewHelp = projectPanels.some((panel) => panel.linkOnly)
+        ? 'Open een gekoppelde app onder de projectgegevens om dit project daar te bekijken. Kies Apps voor de geplande apps.'
+        : 'Bekijk de gegevens van dit project. Kies Apps voor de geplande apps.';
     const apps = useForm({
         version: project.version,
         app_ids: project.app_ids,
@@ -57,7 +60,7 @@ function ProjectDetailPage({
             help={
                 tab === 'apps'
                     ? 'Vink aan welke apps voor dit project gepland zijn en sla je keuze op.'
-                    : 'Bekijk de gegevens van dit project. Kies Apps voor de geplande apps.'
+                    : overviewHelp
             }
         >
             <DetailTasks href={href} tab={tab} team={permissions.manage} />
@@ -126,7 +129,11 @@ function ProjectDetailPage({
                                 <p className="whitespace-pre-wrap">{project.notes}</p>
                             </DialogContent>
                         </Dialog>}
-                        {projectPanels.map((panel) => <Dialog key={panel.href}>
+                        {projectPanels.map((panel) => panel.linkOnly ? (
+                            <Button key={panel.href} asChild variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal">
+                                <Link href={panel.href}>{panel.title}</Link>
+                            </Button>
+                        ) : <Dialog key={panel.href}>
                             <DialogTrigger asChild>
                                 <Button variant="outline" className="h-auto min-h-11 whitespace-normal">
                                     {panel.title} · {panel.items.length}
