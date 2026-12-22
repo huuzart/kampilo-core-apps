@@ -172,6 +172,13 @@ async function mount(t, url, respond) {
   };
 }
 
+function pageContent(view) {
+  // Contextual help also explains actions that this reader cannot perform.
+  const content = view.container.querySelector('section[aria-label="Inhoud van de kennisbank"]');
+  assert.ok(content);
+  return content.textContent;
+}
+
 function assertKnowledgeWidth(view) {
   assert.ok(view.container.firstElementChild.matches(".w-full.min-w-0.max-w-none"));
 }
@@ -225,7 +232,7 @@ test("Memo renders safe formatted text for readers without editing or management
   assert.equal(view.container.querySelector("[data-slot=rich-text-viewer] strong").textContent,
     "Veilig <script>tekst</script>");
   assert.equal(view.container.querySelector("script, .tiptap"), null);
-  assert.doesNotMatch(view.container.textContent, /Bewerken|Subpagina maken|Publiceren|Wie heeft toegang|Archiveren/);
+  assert.doesNotMatch(pageContent(view), /Bewerken|Subpagina maken|Publiceren|Wie heeft toegang|Archiveren/);
   await view.click("Favoriet");
   assert.equal(view.button("Favoriet").getAttribute("aria-pressed"), "true");
   assert.deepEqual(view.requests.at(-1).data, { id: page.id, version: 3, action: "star", star: true });
@@ -236,8 +243,8 @@ test("Memo offers restore on an archived page to managers without allowing edits
     state({ ...page, level: 3, archived: true, draft: true }),
   );
   assert.ok(view.button("Herstellen"));
-  assert.match(view.container.textContent, /Wie heeft toegang/);
-  assert.doesNotMatch(view.container.textContent, /Bewerken|Subpagina maken|Publiceren|Archiveren/);
+  assert.match(pageContent(view), /Wie heeft toegang/);
+  assert.doesNotMatch(pageContent(view), /Bewerken|Subpagina maken|Publiceren|Archiveren/);
   assert.equal(view.editor(), undefined);
 });
 
@@ -315,7 +322,7 @@ test("Memo preserves a conflicting draft and clears the editor and page when acc
   );
   assert.equal(view.requests[0].url.search, "?id=page-a");
   assert.match(view.container.textContent, /De vaatwasser/);
-  assert.doesNotMatch(view.container.textContent, /Publiceren|Wie heeft toegang|Archiveren/);
+  assert.doesNotMatch(pageContent(view), /Publiceren|Wie heeft toegang|Archiveren/);
   await view.click("Bewerken");
   assertKnowledgeWidth(view);
   await React.act(async () => view.editor().commands.setContent("<h2>Werkwijze</h2><p>Nieuwe instructie</p>"));
