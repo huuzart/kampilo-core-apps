@@ -47,7 +47,7 @@ final class NotesServiceProvider extends ServiceProvider
         $this->loadRoutesFrom(__DIR__.'/../routes/api.php');
         $notifications->register(new NotificationDefinition(
             type: 'notes.record.created', appId: NotesRecords::APP, category: 'notes',
-            title: 'Nieuwe notitie', message: 'Er is een notitie aangemaakt. Open Kampilo om het te bekijken.',
+            title: 'Memo bijgewerkt', message: 'Open Kampilo om naar Memo te gaan.',
             permission: 'notes.records.read',
             resourceVisible: function (ExecutionContext $context, string $resourceId): bool {
                 try {
@@ -58,7 +58,7 @@ final class NotesServiceProvider extends ServiceProvider
                     return false;
                 }
             },
-            resourceUrl: static fn (ExecutionContext $context, string $resourceId): string => '/organisations/'.$context->organisationId.'/notes/'.$resourceId,
+            resourceUrl: static fn (ExecutionContext $context, string $resourceId): string => '/organisations/'.$context->organisationId.'/notes/knowledge',
         ));
     }
 }

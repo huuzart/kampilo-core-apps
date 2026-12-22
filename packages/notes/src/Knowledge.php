@@ -11,7 +11,7 @@ use Kampilo\Contracts\RichText\RichTextFailure;
 
 final class Knowledge
 {
-    public function __construct(private PageAccess $access, private MutationRecorder $audit, private NotesRecords $notes) {}
+    public function __construct(private PageAccess $access, private MutationRecorder $audit) {}
 
     private function pages(ExecutionContext $c)
     {
@@ -137,6 +137,7 @@ final class Knowledge
 
     public function write(ExecutionContext $c, array $data): array
     {
+        abort_if(array_key_exists('source', $data) || array_key_exists('sourceVersion', $data), 422);
         return DB::transaction(function () use ($c, $data) {
             $org = $c->organisationId;
             DB::table('notes_write_locks')->insertOrIgnore(['organisation_id' => $org, 'created_at' => now(), 'updated_at' => now()]);
@@ -181,12 +182,6 @@ final class Knowledge
                     $row = $this->revisions($c)->where('page', $id)->where('id', $data['revision'] ?? null)->first();
                     abort_unless($row, 404);
                     $data = $this->content($row);
-                } elseif ($new && isset($data['source'])) {
-                    $note = $this->notes->detail($c, $data['source'], true);
-                    abort_unless(array_key_exists('internal_note', $note), 403);
-                    abort_unless($note['version'] === ($data['sourceVersion'] ?? null), 412);
-                    $data = ['title' => $note['title'], 'article' => $note['internal_note_rich_text']
-                        ?? RichTextDocument::fromPlainText($note['internal_note'] ?? '', 'standard')->toEnvelope()];
                 }
                 if ($new) {
                     $this->pages($c)->insert([...((array) $p), 'rules' => json_encode($p->rules, JSON_THROW_ON_ERROR)]);

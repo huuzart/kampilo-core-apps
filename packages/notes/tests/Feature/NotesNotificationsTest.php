@@ -57,8 +57,11 @@ class NotesNotificationsTest extends TestCase
         $this->assertDatabaseCount('notification_inbox', 2);
         $this->assertStringNotContainsString('Sensitive synthetic title', json_encode($admin, JSON_THROW_ON_ERROR));
         $this->assertStringNotContainsString('Private synthetic note', json_encode($reader, JSON_THROW_ON_ERROR));
+        $this->assertSame('Memo bijgewerkt', $reader['items'][0]['title']);
+        $this->assertStringNotContainsStringIgnoringCase('notitie', $reader['items'][0]['text']);
+        $this->assertStringNotContainsString($record['public_id'], json_encode($reader, JSON_THROW_ON_ERROR));
         $item = $reader['items'][0]['id'];
-        $this->assertSame($this->notesWeb(id: $record['public_id']), $notifications->open($this->notesContext($this->reader), $item));
+        $this->assertSame($this->notesWeb().'/knowledge', $notifications->open($this->notesContext($this->reader), $item));
         $notifications->markRead($this->notesContext($this->reader), $item, true);
         $this->assertSame(0, $notifications->inbox($this->notesContext($this->reader))['unreadCount']);
         $this->assertSame(1, $notifications->inbox($this->notesContext())['unreadCount']);

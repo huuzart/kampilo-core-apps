@@ -23,14 +23,60 @@ class NotesHttpTest extends TestCase
         $this->notesFixtures();
     }
 
-    public function test_ui_create_api_read_update_and_ui_read_share_the_same_resource(): void
+    public function test_memo_home_always_opens_knowledge_even_with_legacy_query_parameters(): void
     {
-        $this->actingAs($this->admin)->post($this->notesWeb(), ['title' => 'UI created', 'internal_note' => 'Controlled note', 'idempotency_key' => (string) Str::uuid()])->assertRedirect();
-        $id = (string) DB::table('notes_records')->value('public_id');
+        $this->notesFixtureRecord(title: 'Retired title', note: 'Retired private content');
+        $this->actingAs($this->admin);
+        foreach (['', '?status=active&search=Retired', '?status=archived', '?cursor=invalid', '/knowledge'] as $suffix) {
+            $this->get($this->notesWeb().$suffix)->assertOk()
+                ->assertDontSee('Retired title')->assertDontSee('Retired private content')
+                ->assertInertia(fn (Assert $page) => $page->component('notes/knowledge')
+                    ->where('organisation.id', $this->a->id)
+                    ->missing('record')->missing('records')->missing('filters')->missing('permissions'));
+        }
+    }
+
+    public function test_old_bookmarks_drop_record_ids_and_parameters_without_disclosing_record_existence(): void
+    {
+        $local = $this->notesFixtureRecord(title: 'Retired title', note: 'Retired private content');
+        $foreign = $this->notesFixtureRecord($this->b, 'Foreign title');
+        $this->actingAs($this->admin);
+        $paths = ['/create'];
+        foreach ([$local, $foreign, (string) Str::uuid()] as $id) {
+            $paths[] = '/'.$id;
+            $paths[] = '/'.$id.'/edit';
+        }
+        foreach ($paths as $path) {
+            $this->get($this->notesWeb().$path.'?status=active&source='.$local)
+                ->assertRedirect($this->notesWeb().'/knowledge')
+                ->assertDontSee('Retired title')->assertDontSee('Retired private content')->assertDontSee('Foreign title');
+        }
+    }
+
+    public function test_knowledge_and_old_bookmarks_recheck_current_memo_access(): void
+    {
+        $id = $this->notesFixtureRecord(title: 'Inaccessible title');
+        $this->actingAs($this->reader);
+        $this->get($this->notesWeb().'/create')->assertRedirect($this->notesWeb().'/knowledge');
+        DB::table('role_permissions')->where('organisation_id', $this->a->id)->where('permission', 'notes.records.read')->delete();
+        foreach (['', '?status=active', '/knowledge', '/create', '/'.$id, '/'.$id.'/edit'] as $path) {
+            $this->get($this->notesWeb().$path)->assertForbidden()->assertDontSee('Inaccessible title');
+        }
+    }
+
+    public function test_api_create_read_and_update_keep_the_resource_and_its_private_text(): void
+    {
         [$bearer] = $this->notesToken();
-        $this->withToken($bearer)->getJson($this->notesApi(id: $id))->assertOk()->assertJsonPath('data.title', 'UI created')->assertHeader('ETag', '"1"');
+        $id = $this->withToken($bearer)->withSession(['current_organisation_id' => $this->b->id])
+            ->withHeader('X-Organisation-Id', $this->b->id)->withHeader('Idempotency-Key', (string) Str::uuid())
+            ->postJson($this->notesApi(), ['title' => 'API created', 'internal_note' => 'Controlled note'])
+            ->assertCreated()->json('data.public_id');
+        $this->assertDatabaseHas('notes_records', ['public_id' => $id, 'organisation_id' => $this->a->id]);
+        $this->assertDatabaseMissing('notes_records', ['organisation_id' => $this->b->id]);
+        $this->getJson($this->notesApi(id: $id))->assertOk()->assertJsonPath('data.title', 'API created')->assertHeader('ETag', '"1"');
         $this->withHeader('If-Match', '"1"')->patchJson($this->notesApi(id: $id), ['title' => 'API updated'])->assertOk()->assertJsonPath('data.version', 2);
-        $this->get($this->notesWeb(id: $id))->assertInertia(fn (Assert $page) => $page->component('notes/show')->where('record.title', 'API updated')->where('record.version', 2)->where('record.internal_note', 'Controlled note'));
+        $this->getJson($this->notesApi(id: $id))->assertOk()->assertHeader('ETag', '"2"')
+            ->assertJsonPath('data.title', 'API updated')->assertJsonPath('data.version', 2)->assertJsonPath('data.internal_note', 'Controlled note');
         $this->assertDatabaseCount('notification_outbox', 1);
     }
 
@@ -53,8 +99,8 @@ class NotesHttpTest extends TestCase
         $this->withToken($bearer)->getJson($this->notesApi(id: $id))->assertOk()->assertJsonMissingPath('data.internal_note')->assertDontSee('Forbidden note');
         $this->withHeader('Idempotency-Key', (string) Str::uuid())->postJson($this->notesApi(), ['title' => 'Denied'])->assertForbidden();
         $this->withHeader('If-Match', '"1"')->patchJson($this->notesApi(id: $id), ['title' => 'Denied'])->assertForbidden();
+        $this->patchJson($this->notesApi(id: $id), ['internal_note' => 'Denied'])->assertForbidden();
         $this->deleteJson($this->notesApi(id: $id))->assertForbidden();
-        $this->actingAs($this->reader)->get($this->notesWeb().'/create')->assertForbidden();
         $this->assertDatabaseHas('notes_records', ['public_id' => $id, 'version' => 1]);
     }
 
@@ -72,14 +118,14 @@ class NotesHttpTest extends TestCase
         $this->assertDatabaseHas('notes_records', ['public_id' => $id, 'title' => 'First update', 'version' => 2]);
     }
 
-    public function test_two_tabs_mutate_the_explicit_organisation_without_session_header_or_payload_override(): void
+    public function test_knowledge_and_bookmarks_use_the_organisation_in_the_path_over_session_header_and_query(): void
     {
         $this->notesJoin($this->admin, $this->b, ['notes.records.read']);
         $this->actingAs($this->admin)->withSession(['current_organisation_id' => $this->b->id])->withHeader('X-Organisation-Id', $this->b->id)
-            ->post($this->notesWeb(), ['title' => 'Tab A', 'idempotency_key' => (string) Str::uuid()])->assertRedirect();
-        $this->assertDatabaseHas('notes_records', ['title' => 'Tab A', 'organisation_id' => $this->a->id]);
-        $this->assertDatabaseMissing('notes_records', ['organisation_id' => $this->b->id]);
-        $this->post($this->notesWeb(), ['title' => 'Override', 'organisation_id' => $this->b->id, 'idempotency_key' => (string) Str::uuid()])->assertSessionHasErrors('input');
+            ->get($this->notesWeb().'?organisation_id='.$this->b->id)->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('notes/knowledge')->where('organisation.id', $this->a->id));
+        $this->get($this->notesWeb().'/create?organisation_id='.$this->b->id)->assertRedirect($this->notesWeb().'/knowledge');
+        $this->get($this->notesWeb($this->b).'/create')->assertForbidden();
     }
 
     public function test_api_token_cannot_cross_tenants_or_inherit_creator_grants_outside_scopes(): void
@@ -129,15 +175,27 @@ class NotesHttpTest extends TestCase
         DB::table('role_permissions')->where('organisation_id', $this->a->id)->whereIn('permission', ['notes.records.note.read', 'notes.records.note.write'])->delete();
         $this->getJson($this->notesApi(id: $id))->assertOk()->assertJsonMissingPath('data.internal_note')->assertDontSee('Protected note');
         $this->withHeader('If-Match', '"1"')->patchJson($this->notesApi(id: $id), ['internal_note' => 'Denied'])->assertForbidden();
-        $this->actingAs($this->admin)->get($this->notesWeb(id: $id))->assertInertia(fn (Assert $page) => $page->missing('record.internal_note')->where('permissions.note_read', false)->where('permissions.note_write', false));
+        $this->actingAs($this->admin)->get($this->notesWeb(id: $id))->assertRedirect($this->notesWeb().'/knowledge')->assertDontSee('Protected note');
     }
 
-    public function test_web_conflict_preserves_input_and_returns_a_visible_field_error(): void
+    public function test_retired_web_forms_cannot_create_change_or_archive_records_even_as_admin(): void
     {
-        $id = $this->notesFixtureRecord();
-        $this->actingAs($this->admin)->patch($this->notesWeb(id: $id), ['title' => 'First writer', 'version' => 1])->assertRedirect();
-        $this->from($this->notesWeb(id: $id).'/edit')->patch($this->notesWeb(id: $id), ['title' => 'Stale writer', 'version' => 1])->assertRedirect($this->notesWeb(id: $id).'/edit')->assertSessionHasErrors('version')->assertSessionHasInput('title', 'Stale writer');
-        $this->assertDatabaseHas('notes_records', ['public_id' => $id, 'title' => 'First writer', 'version' => 2]);
+        $id = $this->notesFixtureRecord(title: 'Original', note: 'Protected note');
+        $url = $this->notesWeb(id: $id);
+        $this->actingAs($this->admin);
+        $this->post($this->notesWeb(), ['title' => 'New', 'idempotency_key' => (string) Str::uuid()])->assertStatus(405);
+        $this->patch($url, ['title' => 'Changed', 'version' => 1])->assertStatus(405);
+        $this->delete($url, ['version' => 1])->assertStatus(405);
+        $this->post($url, ['_method' => 'PATCH', 'internal_note' => 'Changed', 'version' => 1])->assertStatus(405);
+        $this->post($url, ['_method' => 'DELETE', 'version' => 1])->assertStatus(405);
+        $this->assertDatabaseCount('notes_records', 1);
+        $this->assertDatabaseHas('notes_records', [
+            'public_id' => $id, 'organisation_id' => $this->a->id, 'title' => 'Original', 'internal_note' => 'Protected note',
+            'status' => 'active', 'version' => 1, 'archived_at' => null,
+        ]);
+        $this->assertDatabaseCount('notes_idempotency_keys', 0);
+        $this->assertDatabaseCount('mutation_audit', 0);
+        $this->assertDatabaseCount('notification_outbox', 0);
     }
 
     public function test_api_archive_success_retains_data_and_rejects_stale_and_foreign_records(): void
@@ -163,7 +221,10 @@ class NotesHttpTest extends TestCase
     {
         $this->getJson($this->notesApi())->assertUnauthorized();
         $this->postJson($this->notesApi(), ['title' => 'Guest'])->assertUnauthorized();
-        $this->get($this->notesWeb())->assertRedirect(route('login'));
+        $id = $this->notesFixtureRecord(title: 'Not public');
+        foreach (['', '/knowledge', '/create', '/'.$id, '/'.$id.'/edit'] as $path) {
+            $this->get($this->notesWeb().$path)->assertRedirect(route('login'))->assertDontSee('Not public');
+        }
         $this->getJson('/api/v1/organisations/current/notes')->assertNotFound();
     }
 }

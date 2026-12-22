@@ -12,7 +12,6 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Inertia\Testing\AssertableInertia;
 use Kampilo\Contracts\ExecutionContext;
 use Kampilo\Contracts\MutationRecorder;
 use Kampilo\Contracts\RichText\RichTextDocument;
@@ -39,18 +38,22 @@ class NotesRichTextTest extends TestCase
         return RichTextDocument::fromPlainText($text, 'standard')->toEnvelope();
     }
 
-    public function test_actual_web_write_api_roundtrip_preserves_unicode_whitespace_and_legacy_response_contract(): void
+    public function test_api_roundtrip_preserves_unicode_whitespace_and_keeps_rich_content_off_retired_web_routes(): void
     {
         $rich = $this->rich();
-        $this->actingAs($this->admin)->post($this->notesWeb(), ['title' => 'Rich note', 'internal_note_rich_text' => $rich, 'idempotency_key' => (string) Str::uuid()])->assertRedirect();
-        $id = (string) DB::table('notes_records')->value('public_id');
         [$bearer] = $this->notesToken();
-        $this->withToken($bearer)->getJson($this->notesApi(id: $id))->assertOk()->assertHeader('ETag', '"1"')->assertJsonPath('data.internal_note', "  Privé résumé 🌻  \n\n第二行\n")->assertJsonMissingPath('data.internal_note_rich_text');
+        $id = $this->withToken($bearer)->withHeader('Idempotency-Key', (string) Str::uuid())
+            ->postJson($this->notesApi(), ['title' => 'Rich note', 'internal_note_rich_text' => $rich])
+            ->assertCreated()->json('data.public_id');
+        $this->getJson($this->notesApi(id: $id))->assertOk()->assertHeader('ETag', '"1"')->assertJsonPath('data.internal_note', "  Privé résumé 🌻  \n\n第二行\n")->assertJsonMissingPath('data.internal_note_rich_text');
         $this->getJson($this->notesApi(id: $id).'?includeRichText=1')->assertOk()->assertJsonPath('data.internal_note_rich_text', $rich);
         $this->getJson($this->notesApi().'?includeRichText=1')->assertOk()->assertJsonPath('data.0.internal_note_rich_text', $rich);
         $this->getJson($this->notesApi())->assertOk()->assertJsonMissingPath('data.0.internal_note_rich_text');
-        $this->get($this->notesWeb(id: $id).'/edit')->assertInertia(fn (AssertableInertia $page) => $page->where('record.internal_note_rich_text', $rich));
-        $this->get($this->notesWeb(id: $id))->assertInertia(fn (AssertableInertia $page) => $page->where('record.internal_note_rich_text', $rich));
+        $this->actingAs($this->admin);
+        foreach (['', '/edit'] as $suffix) {
+            $this->get($this->notesWeb(id: $id).$suffix)->assertRedirect($this->notesWeb().'/knowledge')
+                ->assertDontSee('internal_note_rich_text')->assertDontSee('Privé')->assertDontSee('第二行');
+        }
         $audit = json_encode(DB::table('mutation_audit')->get()->all(), JSON_THROW_ON_ERROR);
         $this->assertStringNotContainsString('Privé', $audit);
         $this->assertStringNotContainsString('第二行', $audit);
@@ -154,11 +157,12 @@ class NotesRichTextTest extends TestCase
         $this->getJson($this->notesApi(id: $record['public_id']).'?includeRichText=1')->assertOk()->assertJsonMissingPath('data.internal_note_rich_text')->assertDontSee('private-note-marker');
     }
 
-    public function test_blind_writer_can_update_without_receiving_note_content_or_loading_it_in_web_form(): void
+    public function test_blind_writer_can_update_without_receiving_note_content_or_opening_the_old_web_form(): void
     {
         DB::table('role_permissions')->where('organisation_id', $this->a->id)->where('permission', 'notes.records.note.read')->delete();
         $id = $this->notesFixtureRecord(note: 'private-existing-note');
-        $this->actingAs($this->admin)->get($this->notesWeb(id: $id).'/edit')->assertInertia(fn (AssertableInertia $page) => $page->missing('record.internal_note')->missing('record.internal_note_rich_text')->where('permissions.note_write', true));
+        $this->actingAs($this->admin)->get($this->notesWeb(id: $id).'/edit')
+            ->assertRedirect($this->notesWeb().'/knowledge')->assertDontSee('private-existing-note');
         [$bearer] = $this->notesToken(permissions: ['notes.records.read', 'notes.records.update', 'notes.records.note.write']);
         $this->withToken($bearer)->withHeader('If-Match', '"1"')->patchJson($this->notesApi(id: $id), ['internal_note_rich_text' => $this->rich('new-blind-content')])->assertOk()->assertJsonMissingPath('data.internal_note')->assertJsonMissingPath('data.internal_note_rich_text')->assertDontSee('new-blind-content');
         $this->assertDatabaseHas('notes_records', ['public_id' => $id, 'internal_note' => 'new-blind-content', 'version' => 2]);

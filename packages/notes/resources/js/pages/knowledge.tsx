@@ -63,7 +63,6 @@ function Workspace({organisation}:{organisation:Organisation}) {
     const [rules,setRules]=useState<Rules>({});
     const [check,setCheck]=useState<{data:Payload; preview:Preview}>();
     const [restricted,setRestricted]=useState('');
-    const [source,setSource]=useState('');
     const sequence=useRef(0);
     const page=state?.page;
     const items=state?.items ?? [];
@@ -110,14 +109,10 @@ function Workspace({organisation}:{organisation:Organisation}) {
     useEffect(()=>{
         const url=new URL(location.href);
         const id=url.pathname.startsWith(home+'/')?url.pathname.slice(home.length+1):'';
-        setSource(url.searchParams.get('source') ?? '');
         setPosition(0);
-        const version=url.searchParams.get('sourceVersion');
-        if(version) sourceVersion.current=Number(version);
         void load(id,'','',id?'Kennisbank':'Start');
         return ()=>{sequence.current++;};
     },[base]);
-    const sourceVersion=useRef(0);
     useEffect(()=>{
         if(!editor)return;
         const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};
@@ -132,7 +127,6 @@ function Workspace({organisation}:{organisation:Organisation}) {
         try {
             const result=await request(endpoint,data);
             if(result.preview){setCheck({data:{...data,confirm:result.confirm},preview:result.preview});return;}
-            if(action==='create')setSource('');
             if(action==='star' && page) {
                 setState(old=>old && old.page?{...old,page:{...old.page,star:!!extra.star},
                     items:old.items.map(i=>i.id===page.id?{...i,star:!!extra.star}:i)}:old);
@@ -147,7 +141,7 @@ function Workspace({organisation}:{organisation:Organisation}) {
         setEditor(isNew || !page?{title:'',article:emptyRichText()}:
             {title:page.title,article:page.article,icon:page.icon,labels:page.labels,owner:page.owner});
     }
-    function select(id:string) { if(!busy && discard()){setSource('');void load(id,'','',item(id)?.archived?'Archief':'Kennisbank');} }
+    function select(id:string) { if(!busy && discard()){void load(id,'','',item(id)?.archived?'Archief':'Kennisbank');} }
     const listed=items.filter(i=>mode==='Archief'?i.archived:!i.archived);
     const children=new Map<string|null,Item[]>();
     const visibleIds=new Set(listed.map(i=>i.id));
@@ -184,12 +178,11 @@ function Workspace({organisation}:{organisation:Organisation}) {
         <Head title="Memo · Kennisbank"/>
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 lg:grid-cols-[13rem_minmax(0,1fr)_auto] lg:gap-4">
             <SectionHeading eyebrow={organisation.name} title="Memo" />
-            <div className="flex items-center gap-1 lg:col-start-3 lg:row-start-1">
-                <Button asChild variant="outline" className="min-h-11 px-3"><a href={base+'?status=active'}>Notities</a></Button>
+            <div className="justify-self-end lg:col-start-3 lg:row-start-1">
                 <ContextHelp compact topic={notesHelp.knowledge} />
             </div>
             <form role="search" className="col-span-full flex w-full min-w-0 gap-2 lg:col-span-1 lg:col-start-2 lg:row-start-1"
-                onSubmit={e=>{e.preventDefault();if(discard()){setSource('');void load('',query.trim(),'',query.trim()?'Zoeken':'Start');}}}>
+                onSubmit={e=>{e.preventDefault();if(discard()){void load('',query.trim(),'',query.trim()?'Zoeken':'Start');}}}>
                 <input id="memo-knowledge-search" className={input+' flex-1'} type="search" maxLength={120} aria-label="Zoek in kennisbank" placeholder="Zoek in titel en tekst" value={query} onChange={e=>setQuery(e.target.value)}/>
                 <Button type="submit" variant="outline" className="min-h-11 shrink-0 whitespace-nowrap px-3" disabled={busy}>
                     <Search aria-hidden="true" className="hidden sm:block" />Zoeken
@@ -202,13 +195,11 @@ function Workspace({organisation}:{organisation:Organisation}) {
             <nav aria-label="Kennisbank" className="min-w-0 space-y-1 rounded-xl border border-border-strong bg-card p-1 shadow-xs">
                 <div className="flex flex-wrap gap-1 lg:grid lg:grid-cols-1">{modes.filter(m=>m!=='Archief'||actor.level===3).map(m=>
                     <button type="button" aria-pressed={mode===m} className="min-h-11 min-w-0 rounded-lg px-2 text-left text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-foreground sm:px-3" key={m}
-                        onClick={()=>{if(!busy&&discard()){setSource('');void load('','','',m);}}}>{m}</button>)}</div>
+                        onClick={()=>{if(!busy&&discard()){void load('','','',m);}}}>{m}</button>)}</div>
                 <details open={typeof window!=='undefined' && window.innerWidth>=1024} className="border-t text-sm"><summary className="min-h-11 cursor-pointer px-2 py-3 font-semibold focus-visible:outline-2 focus-visible:outline-ring sm:px-3">Pagina’s</summary>{tree(null)}</details>
             </nav>
             <section aria-label="Inhoud van de kennisbank" aria-busy={busy} className="min-w-0 space-y-4 rounded-xl border border-border-strong bg-card p-3 shadow-xs sm:p-5">
-                {source && actor.create && <section className="space-y-2 rounded-lg border p-3"><h2 className="font-semibold">Interne tekst overnemen</h2>
-                    <p>Alle redacteurs met toegang tot de gekozen locatie kunnen het concept en de revisies lezen. Controleer de doelgroep vooraf.</p>
-                    {picker(2)}{visibility}<button className={button} disabled={busy} onClick={()=>void write('create',{id:crypto.randomUUID(),source,sourceVersion:sourceVersion.current,...firstRules,parent:parent||null})}>Bewust als concept kopiëren</button></section>}
+
                 {!editor && !page && <>
                     <h2 className="text-xl font-semibold">{mode==='Start'?'Kennisbank':mode}</h2>
                     {mode==='Zoeken'?<>{!state.hits.length && <p>Geen gepubliceerde pagina’s gevonden.</p>}
@@ -216,7 +207,7 @@ function Workspace({organisation}:{organisation:Organisation}) {
                             <strong>{h.title}</strong><p>{h.snippet}</p><small>{path(h.id).map(x=>x.title).join(' / ')} · {recordDate(h.date)}</small></button>)}</>:
                         <>{!list.length && <p>Hier staan nog geen pagina’s.</p>}{list.map(i=><button key={i.id} className="flex w-full items-center justify-between gap-3 border-b py-3 text-left" onClick={()=>select(i.id)}>
                             <span>{i.icon} {i.title} {i.draft?'· concept':''}</span><small>{recordDate(i.date)}</small></button>)}</>}
-                    {actor.create && mode!=='Archief' && !source && <button className={primary} onClick={()=>edit(true)}>{items.length?'Nieuwe pagina':'Eerste pagina maken'}</button>}
+                    {actor.create && mode!=='Archief' && <button className={primary} onClick={()=>edit(true)}>{items.length?'Nieuwe pagina':'Eerste pagina maken'}</button>}
                 </>}
                 {page && !editor && <>
                     <div className="flex flex-wrap gap-2 text-sm">{path(page.id).map(i=><button key={i.id} className="underline" onClick={()=>select(i.id)}>{i.title} /</button>)}</div>

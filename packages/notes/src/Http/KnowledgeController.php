@@ -33,7 +33,7 @@ final class KnowledgeController
             'parent' => 'nullable|uuid', 'version' => 'sometimes|integer|min:1', 'position' => 'sometimes|integer|min:0|max:1000000',
             'title' => 'nullable|string|max:160', 'icon' => 'nullable|string|max:32', 'owner' => 'nullable|string|max:255',
             'labels' => 'nullable|string|max:255', 'article' => 'sometimes|array', 'revision' => 'sometimes|uuid',
-            'source' => 'sometimes|uuid', 'sourceVersion' => 'sometimes|integer|min:1', 'rules' => 'sometimes|array|max:500',
+            'source' => 'missing', 'sourceVersion' => 'missing', 'rules' => 'sometimes|array|max:500',
             'adopt' => 'sometimes|boolean', 'confirm' => 'sometimes|string|size:64', 'star' => 'sometimes|boolean',
         ]);
         if (!in_array($data['action'], ['create','star','seen'], true)) {

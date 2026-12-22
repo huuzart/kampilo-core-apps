@@ -152,16 +152,17 @@ final class KnowledgeTest extends TestCase
         $this->assertFalse($this->book->read($this->notesContext(), ['id' => $root])['page']['archived']);
     }
 
-    public function test_converting_an_internal_note_requires_explicit_field_read_permission(): void
+    public function test_unsupported_source_never_copies_private_text_into_a_page(): void
     {
         $source = $this->notesFixtureRecord(note: 'Privétekst');
         $this->notesJoin($this->reader, $this->a, ['notes.records.create', 'notes.records.pages.edit']);
-        $this->actingAs($this->reader)->postJson($this->notesWeb().'/pages', [
-            'id' => $this->id, 'action' => 'create', 'source' => $source, 'sourceVersion' => 1,
-        ])->assertForbidden();
+        foreach ([$this->reader, $this->admin] as $user) {
+            $this->actingAs($user)->postJson($this->notesWeb().'/pages', [
+                'id' => $this->id, 'action' => 'create', 'source' => $source, 'sourceVersion' => 1,
+            ] + $this->document('Veilige titel'))->assertUnprocessable()->assertDontSee('Privétekst');
+        }
         $this->assertDatabaseCount('notes_pages', 0);
-        $this->change('create', 0, ['source' => $source, 'sourceVersion' => 1]);
-        $this->assertDatabaseHas('notes_revisions', ['plaintext' => 'Privétekst']);
+        $this->assertDatabaseCount('notes_revisions', 0);
         $this->assertDatabaseHas('notes_records', ['internal_note' => 'Privétekst']);
         $this->assertSame([], $this->book->read($this->notesContext(), ['q' => 'Privétekst'])['hits']);
     }

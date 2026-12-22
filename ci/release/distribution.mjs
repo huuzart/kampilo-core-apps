@@ -21,10 +21,7 @@ const expectedApps = [
 ];
 const expectedPages = {
   "notes": [
-    "form.tsx",
-    "index.tsx",
-    "knowledge.tsx",
-    "show.tsx"
+    "knowledge.tsx"
   ],
   "projects": [
     "crew.tsx",
