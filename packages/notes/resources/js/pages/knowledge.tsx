@@ -180,7 +180,7 @@ function Workspace({organisation}:{organisation:Organisation}) {
     const list=mode==='Favorieten'?listed.filter(i=>i.star):mode==='Recent bekeken'?listed.filter(i=>i.seen).sort((a,b)=>(b.seen??'').localeCompare(a.seen??'')):
         listed.filter(i=>!i.parent || (mode==='Archief' && !item(i.parent)?.archived));
     const show=editor ?? page;
-    return <div className="mx-auto grid w-full min-w-0 max-w-7xl grid-cols-1 content-start gap-3 p-3 sm:gap-4 sm:p-5 [overflow-wrap:anywhere] [html:has(&)]:[scrollbar-gutter:stable]">
+    return <div className="mx-auto grid w-full min-w-0 max-w-none grid-cols-1 content-start gap-3 p-3 sm:gap-4 sm:p-5 [overflow-wrap:anywhere] [html:has(&)]:[scrollbar-gutter:stable]">
         <Head title="Memo · Kennisbank"/>
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 lg:grid-cols-[13rem_minmax(0,1fr)_auto] lg:gap-4">
             <SectionHeading eyebrow={organisation.name} title="Memo" />
@@ -237,7 +237,7 @@ function Workspace({organisation}:{organisation:Organisation}) {
                     {creating && picker(2)}{creating && visibility}
                     {(['title','icon','owner','labels'] as const).map((field,index)=><label key={field}>{['Titel','Icoon','Verantwoordelijke','Labels'][index]}
                         <input className={input} maxLength={[160,32,255,255][index]} value={editor[field]??''} onChange={e=>setEditor({...editor,[field]:e.target.value})}/></label>)}
-                    <MultilineField richText="standard" id="memo-article" name="article" label="Inhoud" value={editor.article}
+                    <MultilineField richText="standard" toolbar="compact" id="memo-article" name="article" label="Inhoud" value={editor.article}
                         onChange={article=>setEditor(old=>old?{...old,article}:old)} onValidityChange={setValid} description="Maximaal 50.000 teksttekens binnen de opmaaklimiet."/>
                 </fieldset>}
                 {show && (!editor || preview) && <article className="min-w-0 space-y-4">

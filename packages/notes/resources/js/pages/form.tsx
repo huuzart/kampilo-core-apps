@@ -213,6 +213,7 @@ function RecordForm({ organisation, mode, record, permissions }: FormProps) {
                                 <MultilineField
                                     key={`${organisation.id}:${record?.public_id ?? 'create'}:note`}
                                     richText="standard"
+                                    toolbar="compact"
                                     id="notes-note"
                                     name="internal_note_rich_text"
                                     label="Interne notitie (optioneel)"

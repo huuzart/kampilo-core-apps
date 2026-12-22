@@ -558,7 +558,7 @@ test("Memo puts metadata behind a dialog and protects archived and restricted no
 const Knowledge = loadSource(path.join(root, "packages/notes/resources/js/pages/knowledge.tsx")).default;
 
 function assertKnowledgeWidth(view) {
-  assert.ok(view.container.firstElementChild.matches(".w-full.min-w-0.max-w-7xl"));
+  assert.ok(view.container.firstElementChild.matches(".w-full.min-w-0.max-w-none"));
 }
 
 test("Memo knowledge keeps its width across empty tasks and search, and hides the archive when access changes", async (t) => {
@@ -646,6 +646,8 @@ test("Memo knowledge edits the actual article, keeps unsaved content on conflict
     assert.doesNotMatch(view.container.textContent, /Publiceren|Wie heeft toegang/);
     await click("Bewerken");
     assertKnowledgeWidth(view);
+    assert.ok(view.container.querySelector('[data-slot="compact-editor-toolbar"]'));
+    assert.equal(view.container.querySelector('[aria-label="Editorlint"]'), null);
     await React.act(async () => view.editor().commands.setContent("<h2>Werkwijze</h2><p>Nieuwe instructie</p>"));
     await click("Voorbeeld bekijken");
     assert.match(view.container.textContent, /Nieuwe instructie/);
