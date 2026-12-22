@@ -17,7 +17,7 @@ final class KnowledgeController
     public function home(Request $request, Authorization $auth): Response
     {
         $auth->require($this->context($request), NotesRecords::APP, 'notes.records.read');
-        return Inertia::render('notes/knowledge', ['organisation' => $this->organisation($request)]);
+        return Inertia::render('notes/index', ['organisation' => $this->organisation($request)]);
     }
 
     public function read(Request $request, Knowledge $knowledge): JsonResponse

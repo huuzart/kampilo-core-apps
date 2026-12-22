@@ -100,7 +100,7 @@ try {
     if ($helloRoutes !== [] || is_dir($root.'/packages/hello') || class_exists('Kampilo\\Hello\\HelloServiceProvider')) {
         throw new RuntimeException('RETIRED_APP_IN_ARTIFACT');
     }
-    if (count($installedApps) !== count($expectedApps) || count($appPages) !== $expectedPageCount || array_values(array_filter($appPages, static fn (string $path): bool => str_starts_with($path, 'resources/js/composition-pages/notes/'))) !== ['resources/js/composition-pages/notes/knowledge.tsx']) {
+    if (count($installedApps) !== count($expectedApps) || count($appPages) !== $expectedPageCount || array_values(array_filter($appPages, static fn (string $path): bool => str_starts_with($path, 'resources/js/composition-pages/notes/'))) !== ['resources/js/composition-pages/notes/index.tsx']) {
         throw new RuntimeException('APPSET_COMPOSITION_SMOKE');
     }
     foreach ($expectedApps as $directory) {

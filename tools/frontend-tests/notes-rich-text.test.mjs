@@ -101,7 +101,7 @@ function loadSource(filename) {
 const { plainTextToRichText, richTextToPlainText, canonicalizeEditorDocument } = loadSource(
   path.join(root, "packages/ui/src/lib/rich-text.ts"),
 );
-const Knowledge = loadSource(path.join(root, "packages/notes/resources/js/pages/knowledge.tsx")).default;
+const Knowledge = loadSource(path.join(root, "packages/notes/resources/js/pages/index.tsx")).default;
 const organisation = { id: "org-a", name: "Testorganisatie A" };
 const base = "/organisations/org-a/notes";
 const home = base + "/knowledge";

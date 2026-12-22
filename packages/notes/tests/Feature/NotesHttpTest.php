@@ -30,7 +30,7 @@ class NotesHttpTest extends TestCase
         foreach (['', '?status=active&search=Retired', '?status=archived', '?cursor=invalid', '/knowledge'] as $suffix) {
             $this->get($this->notesWeb().$suffix)->assertOk()
                 ->assertDontSee('Retired title')->assertDontSee('Retired private content')
-                ->assertInertia(fn (Assert $page) => $page->component('notes/knowledge')
+                ->assertInertia(fn (Assert $page) => $page->component('notes/index')
                     ->where('organisation.id', $this->a->id)
                     ->missing('record')->missing('records')->missing('filters')->missing('permissions'));
         }
@@ -123,7 +123,7 @@ class NotesHttpTest extends TestCase
         $this->notesJoin($this->admin, $this->b, ['notes.records.read']);
         $this->actingAs($this->admin)->withSession(['current_organisation_id' => $this->b->id])->withHeader('X-Organisation-Id', $this->b->id)
             ->get($this->notesWeb().'?organisation_id='.$this->b->id)->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->component('notes/knowledge')->where('organisation.id', $this->a->id));
+            ->assertInertia(fn (Assert $page) => $page->component('notes/index')->where('organisation.id', $this->a->id));
         $this->get($this->notesWeb().'/create?organisation_id='.$this->b->id)->assertRedirect($this->notesWeb().'/knowledge');
         $this->get($this->notesWeb($this->b).'/create')->assertForbidden();
     }
