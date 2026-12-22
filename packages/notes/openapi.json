@@ -840,7 +840,7 @@
                                     "projectId": {
                                         "type": ["string", "null"],
                                         "format": "uuid",
-                                        "description": "Optional on create and save. Omit to keep the current link or send null to remove it. Only readable projects in this organisation are accepted. Archived projects cannot be newly linked."
+                                        "description": "Optional on create and save. Omit to preserve the direct link. Send null to clear it and resume following the parent project on a subpage. Only readable projects in this organisation are accepted. Archived projects cannot be newly linked."
                                     },
                                     "article": {
                                         "type": "object"

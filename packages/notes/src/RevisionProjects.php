@@ -27,7 +27,7 @@ final class RevisionProjects
         return array_column($choices, null, 'id');
     }
 
-    /** Fetch links only for the already authorised revisions and visible projects. */
+    /** An inaccessible direct link blocks fallback without disclosing its project. */
     public function visible(ExecutionContext $context, ?array $options, array $revisions): array
     {
         $links = [];
@@ -36,14 +36,28 @@ final class RevisionProjects
                 $rows = DB::table('notes_revision_projects')->where('organisation_id', $context->organisationId)
                     ->whereIn('revision', $chunk)->get(['page', 'revision', 'project_id']);
                 foreach ($rows as $row) {
-                    if (isset($options[$row->project_id])) {
-                        $links[$row->page][$row->revision] = $row->project_id;
-                    }
+                    $links[$row->page][$row->revision] = isset($options[$row->project_id]) ? $row->project_id : null;
                 }
             }
         }
 
         return $links;
+    }
+
+    /** PageAccess has checked the ancestry. Follow the closest direct link within this revision view. */
+    public function resolve(string $page, array $items, array $revisions, array $links): array
+    {
+        $cursor = $page;
+        while ($links && isset($items[$cursor], $revisions[$cursor])) {
+            $revision = $revisions[$cursor];
+            if (array_key_exists($revision, $links[$cursor] ?? [])) {
+                $project = $links[$cursor][$revision];
+                return $project === null ? [] : ['projectId' => $project] + ($cursor === $page ? [] : ['projectInherited' => true]);
+            }
+            $cursor = $items[$cursor]['parent'];
+        }
+
+        return [];
     }
 
     /** Missing fields preserve links, including when a writer cannot see Kompas. */

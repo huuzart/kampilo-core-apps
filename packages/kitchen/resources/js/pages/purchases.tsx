@@ -540,7 +540,6 @@ export default function Purchases(props: Props) {
         <KitchenScreen
             organisation={organisation}
             title={title}
-            wide={projectMode}
             description={
                 projectMode
                     ? 'Bekijk wat het menu vraagt, voeg projectaankopen toe en hou voorraad en aankopen bij.'

@@ -308,7 +308,6 @@ export default function Day(props: Props) {
             organisation={organisation}
             title="Eters"
             description="Klik op een eetgroep voor de details of op Totaal voor alle eters. Open de kampdag om de aantallen te wijzigen."
-            wide
         >
             {blocked ? (
                 <>

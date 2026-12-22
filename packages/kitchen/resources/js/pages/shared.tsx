@@ -39,21 +39,14 @@ export function KitchenScreen({
     title,
     description,
     children,
-    wide = false,
 }: {
     organisation: Organisation;
     title: string;
     description: string;
     children: ReactNode;
-    wide?: boolean;
 }) {
     return (
-        <div
-            className={
-                'mx-auto grid w-full min-w-0 gap-4 p-3 sm:p-5 ' +
-                (wide ? '' : 'max-w-5xl')
-            }
-        >
+        <div className="mx-auto grid w-full min-w-0 max-w-none grid-cols-1 content-start gap-4 p-3 sm:p-5 [overflow-wrap:anywhere] [html:has(&)]:[scrollbar-gutter:stable]">
             <Head title={title} />
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <SectionHeading eyebrow={organisation.name} title={title} />

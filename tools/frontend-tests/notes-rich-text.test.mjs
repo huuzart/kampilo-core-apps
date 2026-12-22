@@ -387,13 +387,17 @@ async function closeDetails(view) {
   assert.equal(document.activeElement, view.button("Gegevens"));
 }
 
-async function chooseProject(view, value) {
-  const select = document.querySelector("#memo-project");
+async function changeSelect(selector, value) {
+  const select = document.querySelector(selector);
   await React.act(async () => {
     select.value = value;
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
   assert.equal(select.value, value);
+}
+
+async function chooseProject(view, value) {
+  await changeSelect("#memo-project", value);
   await closeDetails(view);
 }
 
@@ -545,4 +549,105 @@ test("Without Kompas access Memo neither displays nor overwrites a project", asy
   await closeDetails(view);
   await view.click("Concept opslaan");
   assert.equal(Object.hasOwn(view.requests.at(-1).data, "projectId"), false);
+});
+
+const parentPage = { ...page, projectId: summer.id };
+const childPage = { ...parentPage, id: "child", title: "Keukenplan", parent: page.id, projectInherited: true };
+
+test("A new subpage follows the selected parent immediately without storing its effective project", async (t) => {
+  const other = { ...page, id: "other", title: "Winter", projectId: winter.id };
+  const items = [parentPage, childPage, other];
+  const view = await mount(t, home + "/child", ({ data }) =>
+    data ? Response.json({}, { status: 422 }) : state(childPage, 2, { projects, items }),
+  );
+  await view.click("Subpagina maken");
+  await view.type("fieldset input", "Keukenrooster");
+  await view.click("Gegevens");
+  const project = document.querySelector("#memo-project");
+  const label = project.closest("label");
+  assert.equal(document.querySelector("#memo-parent").value, childPage.id);
+  assert.equal(project.value, "");
+  assert.equal(project.selectedOptions[0].textContent, "Project van bovenliggende pagina volgen");
+  assert.match(label.querySelector('[role="status"]').textContent, /Zomerkamp/);
+  await changeSelect("#memo-parent", "");
+  assert.equal(project.selectedOptions[0].textContent, "Geen project");
+  assert.equal(label.querySelector('[role="status"]'), null);
+  await changeSelect("#memo-parent", other.id);
+  assert.equal(project.value, "");
+  assert.match(label.querySelector('[role="status"]').textContent, /Winterkamp/);
+  await closeDetails(view);
+  await view.click("Voorbeeld bekijken");
+  assert.match(pageContent(view), /Project · Winterkamp/);
+  assert.match(pageContent(view), /Volgt de bovenliggende pagina/);
+  await view.click("Concept opslaan");
+  const { data } = view.requests.at(-1);
+  assert.equal(data.action, "create");
+  assert.equal(data.parent, other.id);
+  assert.equal(Object.hasOwn(data, "projectId"), false);
+  assert.equal(Object.hasOwn(data, "projectInherited"), false);
+});
+
+test("An inherited project matches the filter but becomes an explicit link only when chosen", async (t) => {
+  const view = await mount(t, home + "?project=" + summer.id, ({ data, url }) => {
+    if (data) return Response.json({}, { status: 412 });
+    const items = [parentPage, childPage, { ...childPage, id: "except", title: "Andere taak", projectId: winter.id, projectInherited: undefined }];
+    return state(url.searchParams.get("id") === childPage.id ? childPage : null, 2, { projects, items });
+  });
+  assert.match(view.container.textContent, /2 van 3 pagina’s in de kennisbank/);
+  assert.doesNotMatch(pageContent(view), /Andere taak/);
+  await React.act(async () => [...view.container.querySelectorAll("section button")]
+    .find((button) => button.textContent.includes(childPage.title)).click());
+  assert.match(pageContent(view), /Volgt de bovenliggende pagina/);
+  assert.equal(view.container.querySelector("article a").getAttribute("href"), "/organisations/org-a/projects/" + summer.id);
+  await view.click("Bewerken");
+  await view.click("Gegevens");
+  assert.equal(document.querySelector("#memo-project").value, "");
+  await closeDetails(view);
+  await view.type("fieldset input", "Alleen de titel");
+  await view.click("Concept opslaan");
+  assert.equal(view.requests.at(-1).data.action, "save");
+  assert.equal(Object.hasOwn(view.requests.at(-1).data, "projectId"), false);
+  await view.click("Gegevens");
+  await chooseProject(view, summer.id);
+  await view.click("Voorbeeld bekijken");
+  assert.doesNotMatch(pageContent(view), /Volgt de bovenliggende pagina/);
+  await view.click("Concept opslaan");
+  assert.equal(view.requests.at(-1).data.projectId, summer.id);
+});
+
+test("Resetting a subpage exception sends null and previews the parent project", async (t) => {
+  const own = { ...page, id: "own", parent: parentPage.id, projectId: winter.id };
+  const view = await mount(t, home + "/own", ({ data }) =>
+    data ? Response.json({}, { status: 412 }) : state(own, 2, { projects, items: [parentPage, own] }),
+  );
+  assert.doesNotMatch(pageContent(view), /Volgt de bovenliggende pagina/);
+  await view.click("Bewerken");
+  await view.click("Gegevens");
+  assert.equal(document.querySelector("#memo-project").value, winter.id);
+  await chooseProject(view, "");
+  await view.click("Voorbeeld bekijken");
+  assert.match(pageContent(view), /Project · Zomerkamp/);
+  assert.match(pageContent(view), /Volgt de bovenliggende pagina/);
+  await view.click("Concept opslaan");
+  assert.equal(view.requests.at(-1).data.projectId, null);
+});
+
+test("A search hit follows the published parent even when only the parent has a different draft project", async (t) => {
+  const draft = { ...parentPage, title: "Zomerconcept", draft: true };
+  const published = { ...childPage, projectId: winter.id, published: "published" };
+  const hits = [{ ...published, snippet: "Keukenrooster", revision: "published" }];
+  const search = "?project=" + winter.id + "&q=keuken";
+  const view = await mount(t, home + search, ({ url }) => {
+    const detail = url.searchParams.get("revision") === "published" ? published : childPage;
+    return state(url.searchParams.has("id") ? detail : null, 2, { projects, items: [draft, childPage], hits });
+  });
+  assert.match(view.container.textContent, /1 van 1 zoekresultaten/);
+  await React.act(async () => view.container.querySelector("section button strong").click());
+  assert.equal(location.pathname + location.search, home + "/child" + search + "&revision=published");
+  assert.match(pageContent(view), /Volgt de bovenliggende pagina/);
+  assert.doesNotMatch(pageContent(view), /Zomerconcept|Zomerkamp/);
+  assert.equal(view.container.querySelector("article a").getAttribute("href"), "/organisations/org-a/projects/" + winter.id);
+  await view.click("Terug naar zoekresultaten");
+  assert.equal(location.search, search);
+  assert.match(pageContent(view), /Keukenrooster/);
 });

@@ -610,7 +610,6 @@ function KitchenMenu(props: Props) {
             organisation={organisation}
             title={title}
             description={planning ? kitchenHelp : 'Plan gerechten per eetmoment en bekijk de porties op het keukenblad.'}
-            wide={!planning}
         >
             <Feedback text={error} />
             {blocked ? (

@@ -41,6 +41,34 @@ test('Kompas uses the selected organisation and keeps calendar dates in UTC', ()
     assert.equal(pathFor({ id: 'example' }), '/organisations/example/projects');
     assert.match(projectDate('2026-01-01'), /2026/);
 });
+
+test('Kompas, the project picker and Proviand fill the available width inside the sidebar', () => {
+    const uiRequire = createRequire(new URL('../../packages/ui/package.json', import.meta.url));
+    const { JSDOM } = uiRequire('jsdom');
+    const dependencies = {
+        '@inertiajs/react': { Head: () => null },
+        '@kampilo/ui': { SectionHeading: () => null, ContextHelp: () => null },
+        '@kampilo/ui/components/dialog': {},
+        './kitchen-request': {},
+    };
+    const organisation = { id: 'group', name: 'Organisatie' };
+    const { Screen } = load('projects/shared', dependencies);
+    const { default: ProjectWorkspace } = load('projects/workspace', dependencies);
+    const { KitchenScreen } = load('kitchen/shared', dependencies);
+    for (const [component, props] of [
+        [Screen, { title: 'Kompas', help: 'Projecten' }],
+        [ProjectWorkspace, { app: { slug: 'kitchen', name: 'Proviand' }, selectedProject: null, projects: null, empty: null }],
+        [KitchenScreen, { title: 'In de keuken', description: 'Maaltijden' }],
+    ]) {
+        const html = renderToStaticMarkup(React.createElement(component, { organisation, ...props }, 'Inhoud'));
+        const frame = JSDOM.fragment(html).firstElementChild;
+        assert.ok(frame.matches('.w-full.min-w-0.grid-cols-1.p-3'), component.name);
+        assert.ok(frame.classList.contains('sm:p-5'), component.name);
+        assert.ok(frame.classList.contains('[overflow-wrap:anywhere]'), component.name);
+        assert.deepEqual([...frame.classList].filter(c => /(^|:)max-w-/.test(c)), ['max-w-none'], component.name);
+    }
+});
+
 test('Proviand disables unavailable days and links to the next project day', () => {
     const { DayNavigation } = load('kitchen/day-navigation');
     const html = renderToStaticMarkup(React.createElement(DayNavigation, {

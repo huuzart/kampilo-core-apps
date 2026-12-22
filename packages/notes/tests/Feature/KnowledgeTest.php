@@ -34,6 +34,93 @@ final class KnowledgeTest extends TestCase
         $this->id = (string) Str::uuid();
     }
 
+    private function publishedPage(string $title, ?string $parent = null, ?string $project = null): string
+    {
+        $this->id = (string) Str::uuid();
+        $data = ['parent' => $parent] + $this->document($title);
+        if ($project !== null) {
+            $data['projectId'] = $project;
+        }
+        $this->change('create', 0, $data);
+        $this->change('publish', 1);
+
+        return $this->id;
+    }
+
+    public function test_inheritance_tracks_changes_without_copying_links_and_pins_published_search(): void
+    {
+        [$first, $next] = array_column($this->projectChoices()->items, 'id');
+        $root = $this->publishedPage('Keuken', null, $first);
+        $child = $this->publishedPage('Afwas', $root);
+        $leaf = $this->publishedPage('Spoelbak', $child);
+        $this->change('save', 2, $this->document('Grote spoelbak'));
+        $this->change('publish', 3);
+        $this->assertDatabaseCount('notes_revision_projects', 1);
+        $this->id = $root;
+        $this->change('save', 2, ['projectId' => $next] + $this->document('Keuken'));
+        $query = ['id' => $leaf, 'q' => 'spoelbak'];
+        $edit = $this->book->read($this->notesContext(), $query);
+        $reader = $this->notesContext($this->reader);
+        $this->assertSame($next, $edit['page']['projectId']);
+        $this->assertTrue($edit['page']['projectInherited']);
+        $this->assertSame($next, array_column($edit['items'], null, 'id')[$child]['projectId']);
+        $this->assertSame($first, $this->book->read($reader, $query)['page']['projectId']);
+        $hit = $edit['hits'][0];
+        $this->assertSame($first, $hit['projectId']);
+        $this->assertTrue($hit['projectInherited']);
+        $this->assertNotNull($hit['revision']);
+        $detail = $this->book->read($this->notesContext(), ['id' => $leaf, 'revision' => $hit['revision']]);
+        $this->assertSame($first, $detail['page']['projectId']);
+        $this->change('publish', 3);
+        $this->assertSame($next, $this->book->read($reader, $query)['hits'][0]['projectId']);
+        $this->change('save', 4, ['projectId' => null] + $this->document('Keuken'));
+        $this->change('publish', 5);
+        $this->assertArrayNotHasKey('projectId', $this->book->read($reader, $query)['page']);
+        $this->assertDatabaseCount('notes_revision_projects', 2);
+    }
+
+    public function test_nearest_explicit_link_can_be_reset_and_moving_a_branch_changes_its_project(): void
+    {
+        [$first, $second] = array_column($this->projectChoices()->items, 'id');
+        $root = $this->publishedPage('A', null, $first);
+        $other = $this->publishedPage('B', null, $second);
+        $child = $this->publishedPage('Keuken', $root, $second);
+        $leaf = $this->publishedPage('Afwas', $child);
+        $read = fn ($id) => $this->book->read($this->notesContext(), ['id' => $id])['page'];
+        $this->assertSame($second, $read($leaf)['projectId']);
+        $this->assertArrayNotHasKey('projectInherited', $read($child));
+        $this->id = $child;
+        $this->change('save', 2, ['projectId' => null] + $this->document('Keuken'));
+        $this->change('publish', 3);
+        $this->assertTrue($read($child)['projectInherited']);
+        $this->assertSame($first, $read($leaf)['projectId']);
+        $this->confirmChange('move', 4, ['parent' => $other]);
+        $this->assertSame($second, $read($leaf)['projectId']);
+        $this->confirmChange('move', 5, ['parent' => null]);
+        $this->assertArrayNotHasKey('projectId', $read($leaf));
+        $this->assertArrayNotHasKey('projectInherited', $read($child));
+    }
+
+    public function test_hidden_override_blocks_fallback_without_disclosing_the_project(): void
+    {
+        $choices = $this->projectChoices();
+        [$first, $second] = array_column($choices->items, 'id');
+        $root = $this->publishedPage('Kamp', null, $first);
+        $child = $this->publishedPage('Keuken', $root, $second);
+        $leaf = $this->publishedPage('Afwas', $child);
+        unset($choices->items[1]);
+        $query = ['id' => $leaf, 'q' => 'Afwas'];
+        $result = $this->book->read($this->notesContext(), $query);
+        $this->assertArrayNotHasKey('projectId', $result['page']);
+        $this->assertArrayNotHasKey('projectInherited', $result['hits'][0]);
+        $this->assertArrayNotHasKey('projectId', $result['hits'][0]);
+        $this->assertStringNotContainsString($second, json_encode($result, JSON_THROW_ON_ERROR));
+        $choices->allowed = false;
+        $result = $this->book->read($this->notesContext(), $query);
+        $this->assertArrayNotHasKey('projects', $result);
+        $this->assertSame([], array_column($result['items'], 'projectId'));
+    }
+
     private function change(string $action, int $version, array $extra = []): array
     {
         return $this->book->write($this->notesContext(), ['action' => $action, 'id' => $this->id, 'version' => $version] + $extra);

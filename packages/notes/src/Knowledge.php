@@ -63,32 +63,24 @@ final class Knowledge
         }
         abort_if($id !== null && !isset($items[$id]), 404);
         $options = $this->projects->options($c);
-        $visibleRevisions = array_values($selected);
-        if ($query !== '') {
-            foreach ($items as $key => $item) {
-                if ($item['live'] && !$item['archived']) {
-                    $visibleRevisions[] = $tree[$key]->published;
-                }
-            }
-        }
-        $links = $this->projects->visible($c, $options, $visibleRevisions);
-        foreach (array_chunk($selected, 400, true) as $chunk) {
-            foreach ($this->revisions($c)->whereIn('id', array_values($chunk))->get(['id','page','title','icon','created_at']) as $row) {
-                if (($chunk[$row->page] ?? null) === $row->id) {
-                    if (isset($links[$row->page][$row->id])) {
-                        $items[$row->page]['projectId'] = $links[$row->page][$row->id];
-                    }
-                    $items[$row->page] += ['title' => $row->title, 'icon' => $row->icon, 'date' => $row->created_at];
-                }
-            }
-        }
-        if ($query !== '') {
-            $published = [];
+        $published = [];
+        if ($query !== '' || isset($input['revision'])) {
             foreach ($items as $key => $item) {
                 if ($item['live'] && !$item['archived']) {
                     $published[$key] = $tree[$key]->published;
                 }
             }
+        }
+        $links = $this->projects->visible($c, $options, array_merge(array_values($selected), array_values($published)));
+        foreach (array_chunk($selected, 400, true) as $chunk) {
+            foreach ($this->revisions($c)->whereIn('id', array_values($chunk))->get(['id','page','title','icon','created_at']) as $row) {
+                if (($chunk[$row->page] ?? null) === $row->id) {
+                    $items[$row->page] += $this->projects->resolve($row->page, $items, $selected, $links);
+                    $items[$row->page] += ['title' => $row->title, 'icon' => $row->icon, 'date' => $row->created_at];
+                }
+            }
+        }
+        if ($query !== '') {
             foreach (array_chunk($published, 300, true) as $chunk) {
                 foreach ($this->revisions($c)->whereIn('id', array_values($chunk))->select(['id','page','title','plaintext','created_at'])->cursor() as $r) {
                     if (($chunk[$r->page] ?? null) !== $r->id) {
@@ -97,8 +89,12 @@ final class Knowledge
                     $title = mb_stripos($r->title, $query) !== false;
                     $offset = mb_stripos($r->plaintext, $query);
                     if ($title || $offset !== false) {
-                        $hits[] = ['id' => $r->page, 'revision' => $items[$r->page]['draft'] ? $r->id : null, 'title' => $r->title, 'date' => $r->created_at,
-                            ...(isset($links[$r->page][$r->id]) ? ['projectId' => $links[$r->page][$r->id]] : []),
+                        $project = $this->projects->resolve($r->page, $items, $published, $links);
+                        $item = $items[$r->page];
+                        $pin = $item['draft'] || ($item['projectId'] ?? null) !== ($project['projectId'] ?? null)
+                            || isset($item['projectInherited']) !== isset($project['projectInherited']);
+                        $hits[] = ['id' => $r->page, 'revision' => $pin ? $r->id : null, 'title' => $r->title, 'date' => $r->created_at,
+                            ...$project,
                             'rank' => $title ? 0 : 1, 'snippet' => mb_substr($r->plaintext, max(0, (int) $offset - 45), 150)];
                     }
                 }
@@ -115,12 +111,17 @@ final class Knowledge
             $row = (clone $revisions)->where('id', $revision)->first();
             abort_unless($row, 404);
             $detail = $this->content($row) + $items[$id];
-            if ($revision !== $selected[$id]) {
-                unset($detail['projectId']);
-                $historic = $this->projects->visible($c, $options, [$revision]);
-                if (isset($historic[$id][$revision])) {
-                    $detail['projectId'] = $historic[$id][$revision];
+            if (isset($input['revision'])) {
+                unset($detail['projectId'], $detail['projectInherited']);
+                // A published search hit can have a draft ancestor even if this page has no draft.
+                $view = $selected;
+                if (($published[$id] ?? null) === $revision) {
+                    $view = $published;
+                } elseif ($revision !== $selected[$id]) {
+                    $view[$id] = $revision;
+                    $links = $this->projects->visible($c, $options, [$revision]) + $links;
                 }
+                $detail += $this->projects->resolve($id, $items, $view, $links);
             }
             $detail['version'] = $level >= 2 ? $p->version : $row->version;
             if ($level >= 2) {

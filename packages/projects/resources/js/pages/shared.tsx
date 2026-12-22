@@ -64,7 +64,7 @@ export function Screen({
     children: ReactNode;
 }) {
     return (
-        <div className="mx-auto grid w-full min-w-0 max-w-5xl grid-cols-1 gap-3 p-3 sm:gap-4 sm:p-5 [overflow-wrap:anywhere] [html:has(&)]:[scrollbar-gutter:stable]">
+        <div className="mx-auto grid w-full min-w-0 max-w-none grid-cols-1 content-start gap-3 p-3 sm:gap-4 sm:p-5 [overflow-wrap:anywhere] [html:has(&)]:[scrollbar-gutter:stable]">
             <Head title={title} />
             <div className={action ? "flex flex-wrap items-start justify-between gap-2" : "flex items-start justify-between gap-2"}>
                 <SectionHeading eyebrow={organisation.name} title={title} />

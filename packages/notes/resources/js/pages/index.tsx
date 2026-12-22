@@ -10,16 +10,17 @@ import { recordDate, type Organisation } from './types';
 
 type Rules = Record<string, number>;
 type Project = { id: string; name: string; active: boolean; archived: boolean };
+type ProjectLink = { projectId?: string; projectInherited?: true };
 type ProjectFilter = 'active' | { id: string } | null;
 type Browse = { mode: string; q: string; filter: ProjectFilter };
-type Item = { id: string; title: string; parent: string | null; icon?: string; level: number; projectId?: string;
+type Item = ProjectLink & { id: string; title: string; parent: string | null; icon?: string; level: number;
     archived: boolean; draft: boolean; live: boolean; star: boolean; seen?: string; date: string };
 type Article = { title: string; article: RichTextValue; labels?: string; owner?: string; icon?: string };
 type Page = Item & Article & { version: number; author: number; published?: string; position: number;
     history?: { id: string; actor: number; version: number; title: string; created_at: string }[];
     inherited?: Rules[]; rules?: Rules[] };
 type State = { items: Item[]; page: Page | null; projects?: Project[];
-    hits: {id:string; revision:string|null; title:string; snippet:string; date:string; projectId?:string}[];
+    hits: (ProjectLink & {id:string; revision:string|null; title:string; snippet:string; date:string})[];
     actor: {level:number; options:Record<string,string>; create:boolean; publish:boolean; archive:boolean} };
 type Payload = Record<string, unknown>;
 type Preview = { count:number; before:Rules[]; after:Rules[]; action:string; position:number; parent:string|null };
@@ -93,11 +94,18 @@ function Workspace({organisation}:{organisation:Organisation}) {
     const matches=projectMatcher(filter,projects);
     const selectedProject=filter && filter!=='active' ? projects.find(p=>p.id===filter.id) : undefined;
     const unavailable=!!filter && (filter==='active' ? !state?.projects : !selectedProject);
-    const originalProject=creating && editor ? undefined : projects.find(p=>p.id===page?.projectId);
-    const linkedProject=editor && projectChoice!==undefined ? projects.find(p=>p.id===projectChoice) : originalProject;
-    const projectChange=projectChoice===undefined || projectChoice===(originalProject?.id ?? '') ? {} : {projectId:projectChoice || null};
     const actor=state?.actor;
     const item=(id:string)=>items.find(i=>i.id===id);
+    const project=(id?:string)=>projects.find(p=>p.id===id);
+    // The selected revision can inherit a different project than the current tree.
+    const pageProject=project(page?.projectId);
+    const originalProject=(creating && editor) || page?.projectInherited ? undefined : pageProject;
+    const ownProjectId=projectChoice ?? originalProject?.id ?? '';
+    const parentProject=parent && page?.projectInherited && parent===page.parent && !(creating && editor)
+        ? pageProject : project(item(parent)?.projectId);
+    const linkedProject=editor ? (ownProjectId ? project(ownProjectId) : parentProject) : pageProject;
+    const following=editor ? !!parent && !ownProjectId : page?.projectInherited;
+    const projectChange=ownProjectId===(originalProject?.id ?? '') ? {} : {projectId:ownProjectId || null};
     const path=(id:string|null)=>{const a:Item[]=[]; while(id){const p=item(id); if(!p) break; a.unshift(p); id=p.parent;} return a;};
     const describe=(layers:Rules[])=>layers.length?layers.map(r=>Object.entries(r).map(([id,v])=>
         (actor?.options[id] ?? 'Inactieve groep')+' · '+levels[v]).join(', ')).join(' ∩ '):'Iedereen met de benodigde Memo-rechten';
@@ -211,7 +219,7 @@ function Workspace({organisation}:{organisation:Organisation}) {
             </div>{expanded && tree(i.id)}
         </div>;
     });
-    const picker=(min:number)=><label>Onder {<select className={input} value={parent} onChange={e=>{setParent(e.target.value);setRestricted('');}}>
+    const picker=(min:number)=><label className="min-w-0">Onder {<select id="memo-parent" className={input} value={parent} onChange={e=>{setParent(e.target.value);setRestricted('');}}>
         <option value="">Hoofdniveau</option>{items.filter(i=>!i.archived && i.level>=min && (min!==3 || !path(i.id).some(x=>x.id===page?.id)))
             .map(i=><option key={i.id} value={i.id}>{path(i.id).map(a=>a.title).join(' / ')}</option>)}</select>}</label>;
     const visibility=actor?.level===3 && (!parent||item(parent)?.level===3) && <label>Toegang vanaf de eerste versie
@@ -314,14 +322,16 @@ function Workspace({organisation}:{organisation:Organisation}) {
                         <DialogContent className="max-h-[85dvh] grid-cols-1 gap-3 overflow-y-auto [overflow-wrap:anywhere]">
                             <DialogTitle>Gegevens</DialogTitle>
                             <DialogDescription>Je bewaart deze gegevens samen met het concept.</DialogDescription>
+                            {creating && picker(2)}
                             {state.projects && <label className="min-w-0">Project (optioneel)
-                                <select className={input} id="memo-project" value={linkedProject?.id ?? ''} onChange={e=>setProjectChoice(e.target.value)}>
-                                    <option value="">Geen project</option>
+                                <select className={input} id="memo-project" value={ownProjectId} onChange={e=>setProjectChoice(e.target.value)}>
+                                    <option value="">{parent ? 'Project van bovenliggende pagina volgen' : 'Geen project'}</option>
                                     {projects.filter(p=>!p.archived || p.id===originalProject?.id).map(p=>
                                         <option key={p.id} value={p.id}>{p.name}{p.archived?' · gearchiveerd':''}</option>)}
                                 </select>
+                                {following && parentProject && <small className="block text-muted-foreground" role="status">Volgt nu · {parentProject.name}</small>}
                             </label>}
-                            {creating && picker(2)}{creating && visibility}
+                            {creating && visibility}
                             {(['icon','owner','labels'] as const).map((field,index)=><label className="min-w-0" key={field}>{['Icoon','Verantwoordelijke','Labels'][index]}
                                 <input className={input} maxLength={[32,255,255][index]} value={editor[field]??''} onChange={e=>setEditor({...editor,[field]:e.target.value})}/></label>)}
                         </DialogContent>
@@ -329,9 +339,12 @@ function Workspace({organisation}:{organisation:Organisation}) {
                 </fieldset>}
                 {show && (!editor || preview) && <article className="min-w-0 space-y-4">
                     <h2 className="text-2xl font-semibold">{show.icon} {show.title}</h2>
-                    {linkedProject && (editor ? <p>Project · {linkedProject.name}</p> :
+                    {linkedProject && <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+                        {editor ? <p>Project · {linkedProject.name}</p> :
                         <a className="inline-flex min-h-11 max-w-full items-center text-primary underline focus-visible:outline-2 focus-visible:outline-ring"
-                            href={'/organisations/'+organisation.id+'/projects/'+linkedProject.id}>Kompas · {linkedProject.name}</a>)}
+                            href={'/organisations/'+organisation.id+'/projects/'+linkedProject.id}>Kompas · {linkedProject.name}</a>}
+                        {following && <small className="text-muted-foreground">Volgt de bovenliggende pagina</small>}
+                    </div>}
                     {show.owner && <p>Verantwoordelijke · {show.owner}</p>}
                     {show.labels && <p className="text-sm text-muted-foreground">{show.labels}</p>}
                     <RichTextViewer content={show.article} profile="standard" className="min-w-0 overflow-x-auto leading-relaxed"/>
@@ -356,6 +369,9 @@ function Workspace({organisation}:{organisation:Organisation}) {
                             {actor.archive && <button className={button} onClick={()=>{setPanel('');void write(page.archived?'restore':'archive');}}>{page.archived?'Herstellen':'Archiveren'}</button>}
                         </div>
                         {panel==='move' && !check && <div className="grid gap-2">{picker(3)}
+                            {state.projects && <p className="text-sm text-muted-foreground" role="status">
+                                Project na verplaatsing · {(originalProject ?? parentProject)?.name ?? 'Geen zichtbaar project'}
+                            </p>}
                             <label>Volgorde (laagste eerst)<input className={input} type="number" min={0} value={position} onChange={e=>setPosition(Number(e.target.value))}/></label>
                             <label><input type="checkbox" checked={adopt} onChange={e=>setAdopt(e.target.checked)}/> Oude geërfde beperkingen loslaten</label>
                             <button className={button} onClick={()=>void write('move',{parent:parent||null,position,adopt})}>Gevolgen bekijken</button></div>}
