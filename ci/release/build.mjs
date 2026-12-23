@@ -11,7 +11,6 @@ import { shouldOmitFromRuntimePayload } from './source-exclusions.mjs';
 
 const repo = process.cwd();
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const releaseRefs = new Set(['refs/heads/main', 'refs/heads/codex/dev-release-proviand-dagtelling', 'refs/heads/codex/crew', 'refs/heads/codex/proviand-in-de-keuken-v2', 'refs/heads/codex/php84-patch-compatibility', 'refs/heads/codex/proviand-keukenrapport-v3', 'refs/heads/codex/kampilo-module-layout', 'refs/heads/codex/core-release-0-1-53', 'refs/heads/codex/core-release-0-1-55', 'refs/heads/codex/core-release-0-1-56', 'refs/heads/codex/core-release-0-1-57', 'refs/heads/codex/core-release-0-1-58', 'refs/heads/codex/core-release-0-1-59', 'refs/heads/codex/core-release-0-1-60']);
 const runtimeRoots = ['app', 'config', 'contracts', 'routes', 'resources/views', 'database/migrations', 'public', 'vendor'];
 const vendorOmitDirectories = /^(?:tests?|\.git|\.github|\.idea|\.vscode|node_modules|bin|coverage)$/i;
 const vendorOmitFiles = /(?:^\.)|\.(?:map|md|rst|yml|yaml|sh|bat|cmd|ps1|exe|dll|so|dylib|pem|key|p12|pfx|zip|tar|gz|lock)$/i;
@@ -66,7 +65,7 @@ try {
   const isPositive = value => /^[1-9]\d*$/.test(value);
   if (GITHUB_ACTIONS !== 'true' || RUNNER_ENVIRONMENT !== 'github-hosted'
       || GITHUB_REPOSITORY !== 'huuzart/kampilo-core-apps' || GITHUB_EVENT_NAME !== 'push'
-      || !releaseRefs.has(GITHUB_REF) || ![run, attempt, coreRun, coreAttempt].every(isPositive)
+      || GITHUB_REF !== 'refs/heads/main' || ![run, attempt, coreRun, coreAttempt].every(isPositive)
       || ![core, commit].every(revision => /^[a-f0-9]{40}$/.test(revision))
       || command('git', ['rev-parse', 'HEAD']) !== core
       || command('git', ['-C', '..', 'rev-parse', 'HEAD']) !== commit) throw new Error('SOURCE_IDENTITY');
